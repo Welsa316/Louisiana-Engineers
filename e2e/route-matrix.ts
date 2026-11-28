@@ -87,7 +87,7 @@ export const SCREENS: Record<Viewer, Screen[]> = {
     { path: "/network/forgot-password" },
     // The gate the emailed link opens: a well-formed token shows the form
     // (it is only checked on submit), anything else the way to a new link.
-    { path: `/network/set-password?token=${"A".repeat(43)}`, shows: text(/^At least 10 characters/) },
+    { path: `/network/set-password#token=${"A".repeat(43)}`, shows: text(/^At least 10 characters/) },
     { path: "/network/set-password?token=not-a-token", shows: text("Get a new link") },
     { path: "/network/guidelines" },
     { path: "/network/privacy" },

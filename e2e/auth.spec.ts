@@ -53,12 +53,17 @@ async function lastLink(request: APIRequestContext, email: string): Promise<stri
   return ((await res.json()) as { link: string }).link;
 }
 
+/** The token from a set-password link (in the fragment). */
+function tokenOf(link: string): string | null {
+  return new URLSearchParams(new URL(link).hash.slice(1)).get("token");
+}
+
 /** Creates an account with a password through the API, as the emailed link would. */
 async function accountWithPassword(request: APIRequestContext, origin: string, email: string, password: string, ip: string) {
   const headers = { Origin: origin, "X-Forwarded-For": ip };
   const asked = await request.post("/api/auth/register", { data: { email }, headers });
   expect(asked.status()).toBe(202);
-  const token = new URL(await lastLink(request, email)).searchParams.get("token");
+  const token = tokenOf(await lastLink(request, email));
   const set = await request.post("/api/auth/password", { data: { token, password }, headers });
   expect(set.ok()).toBe(true);
   const out = await request.post("/api/auth/signout", { headers });
@@ -114,6 +119,9 @@ test.describe("joining and signing in", () => {
 
     const link = await lastLink(page.request, email);
     expect(new URL(link).pathname).toBe("/network/set-password");
+    // The token is in the fragment, which never reaches a server log.
+    expect(new URL(link).search).toBe("");
+    expect(tokenOf(link)).toMatch(/^[A-Za-z0-9_-]{43}$/);
 
     // The gate: the token leaves the address bar, and no Referer will carry it.
     await page.goto(link);
@@ -200,6 +208,26 @@ test.describe("joining and signing in", () => {
     await expect(page).toHaveURL(/\/network\/onboarding$/);
   });
 
+  test("a link sent before the token moved to the fragment still works, and leaves the address bar", async ({ page, context }, testInfo) => {
+    await context.setExtraHTTPHeaders({ "X-Forwarded-For": fakeClientIp() });
+    const email = uniqueEmail("older-link", testInfo.project.name);
+    await page.goto("/network/join");
+    await page.getByText("I am a student or early in my career").click();
+    await page.getByText("I share this mission").click();
+    await page.getByLabel("Email").fill(email);
+    await page.getByRole("button", { name: "Continue with email" }).click();
+    await expect(page).toHaveURL(/\/network\/check-email$/);
+
+    // The same token, the way older emails carried it.
+    const older = `/network/set-password?token=${tokenOf(await lastLink(page.request, email))}`;
+    await page.goto(older);
+    await expect(page.getByRole("heading", { level: 1, name: "Choose your password" })).toBeVisible();
+    await expect(page).toHaveURL(/\/network\/set-password$/);
+    await page.getByLabel("New password").fill("an older link password");
+    await page.getByRole("button", { name: "Set password and continue" }).click();
+    await expect(page).toHaveURL(/\/network\/onboarding$/);
+  });
+
   test("an invalid email is announced and focused", async ({ page }) => {
     await page.goto("/network/signin");
     const email = page.getByLabel("Email");
@@ -212,7 +240,7 @@ test.describe("joining and signing in", () => {
   });
 
   test("a link with no usable token goes straight to the way to get a new one", async ({ page }) => {
-    for (const path of ["/network/set-password", "/network/set-password?token=bad"]) {
+    for (const path of ["/network/set-password", "/network/set-password#token=bad", "/network/set-password?token=bad"]) {
       await page.goto(path);
       await expect(page.getByRole("heading", { level: 1, name: "This link no longer works" })).toBeVisible();
       await expect(page.getByRole("alert")).toContainText("works once, for 60 minutes");
@@ -282,7 +310,7 @@ test.describe("joining and signing in", () => {
     await expect(page.getByRole("link", { name: "Forgot your password?" })).toHaveAttribute("href", "/network/forgot-password");
     await expect(page.getByLabel("Email")).toHaveAttribute("autocomplete", "email");
     await expect(page.getByLabel("Password", { exact: true })).toHaveAttribute("autocomplete", "current-password");
-    await page.goto(`/network/set-password?token=${"A".repeat(43)}`);
+    await page.goto(`/network/set-password#token=${"A".repeat(43)}`);
     await expect(page.getByLabel("New password")).toHaveAttribute("autocomplete", "new-password");
   });
 });
