@@ -20,6 +20,7 @@ export type Viewer =
   | "visitor"
   | "newcomer"
   | "student"
+  | "calendar"
   | "mentee"
   | "alumnus"
   | "mentor"
@@ -116,14 +117,18 @@ export const SCREENS: Record<Viewer, Screen[]> = {
     { path: "/network/settings/profile", shows: text("Choose a photo") },
     { path: "/network/settings/privacy" },
     { path: "/network/settings/notifications" },
-    // The calendar feed (Task 37): off, then turned on (the address is
-    // shown once, in a read-only field), then the step that confirms
-    // turning it off. The clean-up turns it off.
+    { path: "/network/settings/preview" },
+    { path: "/network/settings/account" },
+  ],
+  // The calendar feed (Task 37), for a student of its own: off, then turned
+  // on (the address is shown once, in a read-only field), then the step that
+  // confirms turning it off. Each test gets a fresh student, because the
+  // accessibility and overflow passes run at the same time and would
+  // otherwise switch one shared feed on and off under each other.
+  calendar: [
     { path: "/network/settings/calendar", shows: text(/^Off\. Turn it on/) },
     { path: "/network/settings/calendar", press: "Turn on the feed", opens: { role: "textbox", name: "Your feed address" } },
     { path: "/network/settings/calendar", press: "Turn the feed off", opens: { role: "group", name: "Confirm" } },
-    { path: "/network/settings/preview" },
-    { path: "/network/settings/account" },
   ],
   // Sumaya Osman, choosing from the three times Layla proposed (seed/meetings.ts).
   mentee: [{ path: `/network/me/requests/${seedRequestId("req-1005")}` }, { path: "/network/me/meetings" }],
@@ -260,11 +265,6 @@ const nothing: CleanUp = async () => {};
  * viewer afterwards.
  */
 const PREPARE: Partial<Record<Viewer, (page: Page, origin: string) => Promise<CleanUp>>> = {
-  // The calendar screens turn Amina's feed on; this turns it off again.
-  student: async (page, origin) => async () => {
-    await signInSeed(page, "amina-rahman");
-    await expectOk(page.request.delete("/api/me/calendar", { headers: { Origin: origin } }));
-  },
   photographer: async (page, origin) => {
     await uploadPhoto(page, origin, "yahya-abdullah");
     await decidePhoto(page, origin, YAHYA, "approved");
@@ -309,7 +309,8 @@ const PREPARE: Partial<Record<Viewer, (page: Page, origin: string) => Promise<Cl
 
 /**
  * Signs `page` in as the viewer, after setting up what its group needs.
- * The newcomer and the leaving member are fresh addresses; the leaving
+ * The newcomer, the calendar student and the leaving member are fresh
+ * addresses (the calendar student is onboarded as a student); the leaving
  * member then asks to delete the account (it has no name on file, so the
  * confirmation word is "delete"). Returns the clean-up to run afterwards.
  */
@@ -321,6 +322,27 @@ export async function signInAs(page: Page, viewer: Viewer, origin: string, label
     const key = SEED_KEY[viewer];
     const email = key ? seedEmail(key) : `${viewer}-${label}-${Date.now()}@example.test`;
     await expectOk(page.request.post("/api/auth/dev-login", { data: { email } }));
+    if (viewer === "calendar") {
+      await expectOk(
+        page.request.post("/api/me/onboarding", {
+          data: {
+            kind: "student",
+            acceptMission: true,
+            firstName: "Calendar",
+            lastName: "Check",
+            location: "Kenner, LA",
+            program: "BS Civil Engineering, junior",
+            level: "undergrad",
+            institution: "A Louisiana research university",
+            goals: "Find a coastal internship and understand the path to a license.",
+            interests: ["Hydraulics"],
+            topicsNeeded: ["internships-and-first-jobs"],
+          },
+          headers: { Origin: origin },
+        }),
+      );
+      return restore;
+    }
     if (viewer !== "leaving") return restore;
 
     await expectOk(
