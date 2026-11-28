@@ -72,8 +72,23 @@ export const SCREENS: Record<Viewer, Screen[]> = {
     { path: "/network/mentorship" },
     { path: "/network/signin" },
     { path: "/network/signin?error=link" },
+    // The password form with the show toggle pressed.
+    { path: "/network/signin", press: "Show password", opens: { role: "button", name: "Hide password" } },
     { path: "/network/check-email" },
+    { path: "/network/check-email?reset=1" },
     { path: "/network/join" },
+    // Join's email step with both choices missing, so its errors are on screen.
+    {
+      path: "/network/join",
+      press: "Continue with email",
+      opens: { role: "button", name: "Continue with email" },
+      shows: text("Choose which describes you."),
+    },
+    { path: "/network/forgot-password" },
+    // The gate the emailed link opens: a well-formed token shows the form
+    // (it is only checked on submit), anything else the way to a new link.
+    { path: `/network/set-password?token=${"A".repeat(43)}`, shows: text(/^At least 10 characters/) },
+    { path: "/network/set-password?token=not-a-token", shows: text("Get a new link") },
     { path: "/network/guidelines" },
     { path: "/network/privacy" },
     { path: "/network/no-such-page" },

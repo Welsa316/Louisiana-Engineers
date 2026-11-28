@@ -312,7 +312,7 @@ test.describe("onboarding", () => {
 
     await page.goto("/network/signin");
     await page.getByRole("button", { name: "Sign out" }).click();
-    await expect(page.getByRole("button", { name: "Email me a sign-in link" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Sign in", exact: true })).toBeVisible();
     expect(await draftKeys(page)).toEqual([]);
   });
 });
