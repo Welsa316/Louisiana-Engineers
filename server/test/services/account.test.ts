@@ -424,18 +424,18 @@ describe("signing in during the grace period", () => {
     expect((await requestDeletion(leaver)).status).toBe(200);
     const address = await emailOf(leaver);
 
-    const asked = await call(null, "POST", "/auth/magic-link", { email: address });
+    // The account predates passwords: Forgot your password? sets one and signs in.
+    const asked = await call(null, "POST", "/auth/forgot", { email: address });
     expect(asked.status).toBe(202);
     const link = (await call(null, "GET", `/auth/dev-last-link?email=${encodeURIComponent(address)}`)).body.link as string;
     const token = new URL(link).searchParams.get("token")!;
-    const res = await app.request("/api/auth/callback", {
+    const res = await app.request("/api/auth/password", {
       method: "POST",
-      headers: { "content-type": "application/x-www-form-urlencoded", origin: ORIGIN },
-      body: new URLSearchParams({ token }).toString(),
-      redirect: "manual",
+      headers: { "content-type": "application/json", origin: ORIGIN },
+      body: JSON.stringify({ token, password: "keeping my account" }),
     });
-    expect(res.status).toBe(303);
-    expect(res.headers.get("location")).toBe("/network/scheduled-for-deletion");
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ redirect: "/network/scheduled-for-deletion" });
     const cookie = /mest_session=([^;]+)/.exec(res.headers.get("set-cookie") ?? "")?.[1];
     expect(cookie).toBeTruthy();
 
@@ -651,16 +651,15 @@ describe("the sweep", () => {
     expect(audit).toEqual([{ actor_id: null, detail: { immediate: false, reason: null } }]);
 
     // The old address can sign up again, as a new account.
-    const fresh = await call(null, "POST", "/auth/magic-link", { email: address });
+    const fresh = await call(null, "POST", "/auth/register", { email: address });
     expect(fresh.status).toBe(202);
     const link = (await call(null, "GET", `/auth/dev-last-link?email=${encodeURIComponent(address)}`)).body.link as string;
-    const res = await app.request("/api/auth/callback", {
+    const res = await app.request("/api/auth/password", {
       method: "POST",
-      headers: { "content-type": "application/x-www-form-urlencoded", origin: ORIGIN },
-      body: new URLSearchParams({ token: new URL(link).searchParams.get("token")! }).toString(),
-      redirect: "manual",
+      headers: { "content-type": "application/json", origin: ORIGIN },
+      body: JSON.stringify({ token: new URL(link).searchParams.get("token")!, password: "starting over again" }),
     });
-    expect(res.headers.get("location")).toBe("/network/onboarding");
+    expect(await res.json()).toEqual({ redirect: "/network/onboarding" });
     const newId = (await db.pool.query<{ id: string }>("SELECT id FROM users WHERE email = $1", [address])).rows[0].id;
     expect(newId).not.toBe(leaver);
   });

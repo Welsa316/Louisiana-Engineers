@@ -24,8 +24,11 @@ interface OutboxRow {
   attempts: number;
 }
 
-/** Templates whose payload is a credential and is emptied once sent. */
-const SECRET_PAYLOAD_TEMPLATES = new Set(["magic-link"]);
+/**
+ * Templates whose payload is a credential and is emptied once sent.
+ * `magic-link` stays listed for any row queued before 0024 retired it.
+ */
+const SECRET_PAYLOAD_TEMPLATES = new Set(["verify-email", "password-reset", "magic-link"]);
 
 const ROW_COLUMNS = "id, notification_id, to_email::text AS to_email, template, payload, attempts";
 

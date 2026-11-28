@@ -6,6 +6,7 @@ import { renderMeetingCheckIn } from "./meeting-check-in";
 import { renderMeetingScheduled } from "./meeting-scheduled";
 import { renderMemberDigest } from "./member-digest";
 import { renderModerationAction } from "./moderation-action";
+import { renderPasswordReset } from "./password-reset";
 import { renderPhotoReviewed } from "./photo-reviewed";
 import { renderProfileApproved } from "./profile-approved";
 import { renderProfileDeclined } from "./profile-declined";
@@ -19,11 +20,12 @@ import { renderRequestDeclined } from "./request-declined";
 import { renderRequestExpired } from "./request-expired";
 import { renderRequestReceived } from "./request-received";
 import { renderRequestReminder } from "./request-reminder";
+import { renderVerifyEmail } from "./verify-email";
 
 /**
  * Registers every named email template. Import this once wherever mail is
  * rendered (the outbox sender does); `registry.ts` itself registers only
- * `default` and `magic-link`.
+ * `default`.
  */
 registerTemplate("request-received", renderRequestReceived);
 registerTemplate("request-reminder", renderRequestReminder);
@@ -45,3 +47,5 @@ registerTemplate("meeting-check-in", renderMeetingCheckIn);
 registerTemplate("photo-reviewed", renderPhotoReviewed);
 registerTemplate("feedback-invite", renderFeedbackInvite);
 registerTemplate("member-digest", renderMemberDigest);
+registerTemplate("verify-email", renderVerifyEmail);
+registerTemplate("password-reset", renderPasswordReset);

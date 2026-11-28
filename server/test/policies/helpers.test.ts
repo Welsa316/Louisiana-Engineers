@@ -23,7 +23,8 @@ beforeEach(async () => {
          FROM (VALUES ('request_expiry_days', '14'::jsonb), ('reminder_days', '[5, 10]'::jsonb),
                       ('pending_cap', '3'::jsonb), ('default_max_active', '3'::jsonb),
                       ('daily_request_limit', '5'::jsonb), ('daily_report_limit', '3'::jsonb),
-                      ('magic_links_per_hour', '5'::jsonb), ('platform_paused', 'false'::jsonb),
+                      ('magic_links_per_hour', '5'::jsonb), ('sign_in_failures_per_hour', '10'::jsonb),
+                      ('platform_paused', 'false'::jsonb),
                       ('retention_months', '24'::jsonb)) AS d(key, value)
         WHERE config.key = d.key`,
     ),
@@ -194,6 +195,7 @@ describe("config", () => {
       reminder_days: [5, 10],
       request_expiry_days: 14,
       retention_months: 24,
+      sign_in_failures_per_hour: 10,
     });
     expect(await read(member, "pending_cap")).toBe(3);
     await expect(
@@ -222,6 +224,8 @@ describe("config", () => {
       ["daily_request_limit", 50],
       ["daily_report_limit", 20],
       ["magic_links_per_hour", 1],
+      ["sign_in_failures_per_hour", 3],
+      ["sign_in_failures_per_hour", 50],
       ["platform_paused", true],
       ["retention_months", 6],
       ["retention_months", 60],
@@ -252,6 +256,8 @@ describe("config", () => {
       ["daily_request_limit", 51],
       ["daily_report_limit", 21],
       ["magic_links_per_hour", 21],
+      ["sign_in_failures_per_hour", 2],
+      ["sign_in_failures_per_hour", 51],
       ["platform_paused", "yes"],
       ["platform_paused", 1],
       ["retention_months", 5],

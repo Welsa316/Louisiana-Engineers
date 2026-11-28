@@ -28,8 +28,8 @@ export interface AdminGrantOutcome {
 export type AdminGrantErrorCode = "not_found" | "not_verified" | "suspended" | "deleting" | "deleted";
 
 const MESSAGES: Record<AdminGrantErrorCode, string> = {
-  not_found: "No account uses that address. Ask the person to sign in once at /network/signin, then run this again.",
-  not_verified: "That account has not confirmed its address yet. Ask the person to sign in with a link, then run this again.",
+  not_found: "No account uses that address. Ask the person to join at /network/join and set a password, then run this again.",
+  not_verified: "That account has not confirmed its address yet. Ask the person to set a password from the emailed link, then run this again.",
   suspended: "That account is suspended. Lift the suspension before granting the administrator role.",
   deleting: "That account is scheduled for deletion. It can be granted after the member keeps the account.",
   deleted: "That account has been deleted.",

@@ -33,9 +33,15 @@ const NUMBER_FIELDS: { key: NumberKey; label: string; unit: string; hint: string
   { key: "daily_report_limit", label: "Reports per member per day", unit: "reports", hint: "A limit against misuse." },
   {
     key: "magic_links_per_hour",
-    label: "Sign-in links per hour",
+    label: "Email links per hour",
     unit: "links",
-    hint: "Per address and per network, so nobody can flood an inbox.",
+    hint: "Links to confirm an address or reset a password, per address and per network, so nobody can flood an inbox.",
+  },
+  {
+    key: "sign_in_failures_per_hour",
+    label: "Wrong passwords per hour",
+    unit: "tries",
+    hint: "Per address and per network. After this many, sign-in waits up to an hour; resetting the password clears it for that address.",
   },
   {
     key: "retention_months",

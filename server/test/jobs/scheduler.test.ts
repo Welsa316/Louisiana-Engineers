@@ -152,7 +152,7 @@ describe("scheduler", () => {
     expect(schedulerPlan({ JOBS_ENABLED: true, NODE_ENV: "production" })).toEqual({});
     expect(schedulerPlan({ JOBS_ENABLED: false, NODE_ENV: "production" })).toBeNull();
     expect(schedulerPlan({ JOBS_ENABLED: false, NODE_ENV: "test" })).toBeNull();
-    // Development always sends email, quickly, so a magic link prints.
+    // Development always sends email, quickly, so a set-password link prints.
     const dev = schedulerPlan({ JOBS_ENABLED: false, NODE_ENV: "development" });
     expect(dev?.only).toEqual(["send-emails"]);
     expect(dev?.everyMs?.["send-emails"]).toBeLessThanOrEqual(5_000);

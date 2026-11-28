@@ -611,7 +611,7 @@ describe("configPatchSchema", () => {
       bad(s, { [key]: r.min + 0.5 }, [key]);
       checked++;
     }
-    expect(checked).toBe(7);
+    expect(checked).toBe(8);
   });
   it("platform_paused_is_boolean", () => {
     ok(s, { platform_paused: true });

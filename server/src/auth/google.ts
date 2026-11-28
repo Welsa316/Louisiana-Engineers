@@ -2,14 +2,14 @@ import { timingSafeEqual } from "node:crypto";
 import { decodeIdToken, generateCodeVerifier, generateState, Google } from "arctic";
 import { z } from "zod";
 import { withSystem, type Db } from "../db/tx";
-import { startSession, type SignIn, type SignInContext } from "./magic-link";
+import { startSession, type SignIn, type SignInContext } from "./sign-in";
 
 /**
  * Google sign-in (section 5.1) through `arctic`. `beginGoogleSignIn` makes
  * the state and PKCE verifier the browser keeps in a short cookie;
  * `completeGoogleSignIn` checks the state, exchanges the code, requires a
- * verified address and signs the person in with the magic-link callback's
- * session logic. Account writes run inside `withSystem`: no `app.user_id`
+ * verified address and signs the person in through the shared
+ * `startSession`. Account writes run inside `withSystem`: no `app.user_id`
  * exists yet, which is the auth module's documented exception.
  */
 

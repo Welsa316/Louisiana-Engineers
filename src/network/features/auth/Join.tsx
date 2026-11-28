@@ -1,8 +1,9 @@
 /**
  * Join: pick the path that fits (student or professional), confirm MEST's
- * mission statement, then get a sign-in link or use Google. The account is
- * created when the link is used; the choice is kept on this device for
- * onboarding, which asks for the mission confirmation again and records it.
+ * mission statement, then enter an email address (or use Google). We email a
+ * link that confirms the address and sets a password; the account is created
+ * then. The choice is kept on this device for onboarding, which asks for the
+ * mission confirmation again and records it.
  * `?as=student` or `?as=professional` preselects a path.
  */
 
@@ -15,7 +16,7 @@ import { useMeta } from "../../lib/meta";
 import { useSession } from "../../lib/session";
 import { Option, PageHead } from "../../ui/ui";
 import { isProfileKind, readJoinIntent, saveJoinIntent } from "./join-intent";
-import { MagicLinkForm } from "./MagicLinkForm";
+import { EmailLinkForm } from "./EmailLinkForm";
 import { GoogleSignIn, SignedInPanel } from "./shared";
 
 const PATHS: { kind: ProfileKind; title: string; note: string }[] = [
@@ -32,7 +33,7 @@ const PATHS: { kind: ProfileKind; title: string; note: string }[] = [
 ];
 
 const NEXT_STEPS: [string, string][] = [
-  ["We email you a link", "It signs you in once and expires after 15 minutes. There is no password."],
+  ["We email you a link", "Open it within 60 minutes to confirm your address and choose a password. You sign in with that password from then on."],
   ["You build your profile", "Students take about three minutes; professionals about eight. You can stop and come back."],
   ["Professionals are reviewed", "A MEST administrator approves each professional profile before it appears in the directory. Student profiles are never listed."],
 ];
@@ -84,7 +85,7 @@ export function Join() {
         </div>
       ) : (
         <div className="pn-split mt-10">
-          <MagicLinkForm beforeSend={ready}>
+          <EmailLinkForm kind="register" submitLabel="Continue with email" beforeSend={ready}>
             <fieldset ref={kindRef} aria-describedby={kindError ? "join-kind-error" : "join-kind-hint"}>
               <legend className="t-label">1. Your path</legend>
               <div className="pn-options mt-4">
@@ -146,7 +147,7 @@ export function Join() {
               </p>
               <GoogleSignIn beforeLeave={ready} />
             </div>
-          </MagicLinkForm>
+          </EmailLinkForm>
 
           <aside aria-labelledby="join-next-title" className="pn-card">
             <h2 id="join-next-title" className="t-heading">

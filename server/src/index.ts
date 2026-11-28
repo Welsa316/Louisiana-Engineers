@@ -64,6 +64,12 @@ export function createApp({ webDist, pool, cacheIndex = true }: AppOptions): Hon
   app.get("/", async (c) => c.html(landingHtml(await readIndex()), 200, html));
   app.get("/network/directory/:id", async (c) => c.html(await renderMeta(c.req.param("id"), await readIndex()), 200, html));
   app.get("/network", async (c) => c.html(noindexHtml(await readIndex()), 200, html));
+  // The set-password page arrives with its token in the URL: no Referer
+  // carries it anywhere, and no cache keeps the page (the page also removes
+  // the token from the address bar once it has read it).
+  app.get("/network/set-password", async (c) =>
+    c.html(noindexHtml(await readIndex()), 200, { "Cache-Control": "no-store", "Referrer-Policy": "no-referrer" }),
+  );
   app.get("/network/*", async (c) => c.html(noindexHtml(await readIndex()), 200, html));
 
   app.get("*", async (c, next) => {
@@ -144,7 +150,7 @@ async function main(): Promise<void> {
   });
 
   // Background jobs: everything registered when JOBS_ENABLED; in development
-  // the email sender always runs, so a local magic link prints to this log.
+  // the email sender always runs, so a local set-password link prints to this log.
   const { registerJobs } = await import("./jobs/index");
   const { schedulerPlan, startScheduler } = await import("./jobs/scheduler");
   const plan = schedulerPlan(env);

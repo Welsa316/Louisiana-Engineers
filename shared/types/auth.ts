@@ -36,15 +36,23 @@ export interface DevLoginResponse {
   redirect: SignInRedirect;
 }
 
-/** `GET /api/auth/dev-last-link?email=` (test mode only) */
+/** `GET /api/auth/dev-last-link?email=` (test mode only): the last set-password link sent there. */
 export interface DevLastLinkResponse {
   link: string;
+}
+
+/** `POST /api/auth/password` and `POST /api/auth/login`: where the new session lands. */
+export interface SignedInResponse {
+  redirect: SignInRedirect;
 }
 
 /** Where a successful sign-in lands. */
 export type SignInRedirect = "/network/onboarding" | "/network/scheduled-for-deletion" | "/network/me" | "/network/admin";
 
-/** Where a failed magic-link sign-in lands. */
+/**
+ * Where an old emailed sign-in link lands (magic links were retired when
+ * passwords arrived, 0024), and where a broken Google sign-in sends people.
+ */
 export const SIGN_IN_FAILED_PATH = "/network/signin?error=link";
 
 /** Where a failed or canceled Google sign-in lands. */

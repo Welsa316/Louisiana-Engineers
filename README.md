@@ -24,7 +24,7 @@ npm run seed           # fictional people, requests and reports for development
 npm run dev:all        # the API on 8787 and Vite on 5173, which proxies /api
 ```
 
-Open `http://127.0.0.1:5173/network`. Sign-in links are not emailed locally: the server prints each one in its log. The seeded administrators are `admin@example.test` and `admin2@example.test`.
+Open `http://127.0.0.1:5173/network`. Emails are not sent locally: the server prints each one in its log, including the link that sets a password. Seeded accounts have no password yet, so to use one choose Forgot your password? on the sign-in screen, enter its address and open the printed link. The seeded administrators are `admin@example.test` and `admin2@example.test`.
 
 ```sh
 npm run typecheck      # web and server types

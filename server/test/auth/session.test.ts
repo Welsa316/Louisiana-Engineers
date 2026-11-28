@@ -7,6 +7,7 @@ import { createAuthRoutes } from "../../src/routes/auth";
 import { createConfigRoutes } from "../../src/routes/config";
 import { asSystem, createTestDb, testApp, truncateAll, type TestDb } from "../harness";
 import { makePerson } from "../policies/fixtures";
+import { login, setPasswordByEmail } from "./flows";
 
 let db: TestDb;
 
@@ -50,26 +51,23 @@ function cookieValue(setCookie: string): string {
   return setCookie.split(";")[0].slice("mest_session=".length);
 }
 
-async function signInByLink(email: string, cookie?: string): Promise<Response> {
-  const sent = await app.request("/api/auth/magic-link", {
-    method: "POST",
-    headers: { "content-type": "application/json", origin: ORIGIN, "x-forwarded-for": "203.0.113.9" },
-    body: JSON.stringify({ email }),
-  });
-  expect(sent.status).toBe(202);
-  const last = await app.request(`/api/auth/dev-last-link?email=${encodeURIComponent(email)}`);
-  const { link } = (await last.json()) as { link: string };
-  const token = new URL(link).searchParams.get("token") ?? "";
-  return app.request("/api/auth/callback", {
-    method: "POST",
-    headers: {
-      "content-type": "application/x-www-form-urlencoded",
-      origin: ORIGIN,
-      "user-agent": "vitest",
-      ...(cookie ? { cookie: `mest_session=${cookie}` } : {}),
-    },
-    body: new URLSearchParams({ token }).toString(),
-  });
+const PASSWORD = "a session test password";
+
+/**
+ * Signs an address in the way a member does: the first time through the
+ * emailed link (which sets the password), after that with the password.
+ */
+async function signIn(email: string, cookie?: string): Promise<Response> {
+  const options = { cookie, userAgent: "vitest", ip: "203.0.113.9" };
+  const account = await db.pool.query<{ has: boolean }>("SELECT password_hash IS NOT NULL AS has FROM users WHERE email = $1", [email]);
+  if (account.rows[0]?.has) return login(app, email, PASSWORD, options);
+  return setPasswordByEmail(app, email, PASSWORD, options);
+}
+
+/** Where a sign-in response sends the browser. */
+async function landing(res: Response): Promise<string> {
+  expect(res.status).toBe(200);
+  return ((await res.clone().json()) as { redirect: string }).redirect;
 }
 
 function me(cookie?: string) {
@@ -77,10 +75,9 @@ function me(cookie?: string) {
 }
 
 describe("sessions", () => {
-  it("callback_creates_user_profile_and_cookie", async () => {
-    const res = await signInByLink("New.Member@Example.test");
-    expect(res.status).toBe(303);
-    expect(res.headers.get("location")).toBe("/network/onboarding");
+  it("first_sign_in_creates_user_profile_and_cookie", async () => {
+    const res = await signIn("New.Member@Example.test");
+    expect(await landing(res)).toBe("/network/onboarding");
 
     const setCookie = cookieFrom(res);
     expect(setCookie).toMatch(/HttpOnly/i);
@@ -131,7 +128,7 @@ describe("sessions", () => {
     expect(JSON.stringify(body).toLowerCase()).not.toContain("example.test");
 
     // Signing in again finds the same account and rotates the session.
-    const again = await signInByLink("new.member@example.test", value);
+    const again = await signIn("new.member@example.test", value);
     const second = cookieValue(cookieFrom(again));
     expect(second).not.toBe(value);
     expect((await db.pool.query("SELECT 1 FROM users")).rowCount).toBe(1);
@@ -140,10 +137,10 @@ describe("sessions", () => {
     expect(((await (await me(value)).json()) as { user: unknown }).user).toBeNull();
   });
 
-  it("callback_redirects_onboarded_members_home_and_deleting_members_to_the_grace_screen", async () => {
+  it("sign_in_lands_onboarded_members_home_and_deleting_members_on_the_grace_screen", async () => {
     const onboarded = await makePerson(db.pool, { email: "onboarded@example.test", kind: "student" });
-    const res = await signInByLink("onboarded@example.test");
-    expect(res.headers.get("location")).toBe("/network/me");
+    const res = await signIn("onboarded@example.test");
+    expect(await landing(res)).toBe("/network/me");
     const value = cookieValue(cookieFrom(res));
     const body = (await (await me(value)).json()) as { user: { id: string; kind: string } };
     expect(body.user.id).toBe(onboarded);
@@ -157,8 +154,8 @@ describe("sessions", () => {
         [deleting],
       ),
     );
-    const leaving = await signInByLink("leaving@example.test");
-    expect(leaving.headers.get("location")).toBe("/network/scheduled-for-deletion");
+    const leaving = await signIn("leaving@example.test");
+    expect(await landing(leaving)).toBe("/network/scheduled-for-deletion");
     const leavingMe = (await (await me(cookieValue(cookieFrom(leaving)))).json()) as {
       user: { hasDeletionScheduled: boolean };
     };
@@ -171,13 +168,13 @@ describe("sessions", () => {
     await asSystem(db.pool, (client) =>
       client.query("INSERT INTO mentorship_settings (profile_id, status, max_active) VALUES ($1, 'active', 3)", [mentor]),
     );
-    const res = await signInByLink("mentor@example.test");
+    const res = await signIn("mentor@example.test");
     const body = (await (await me(cookieValue(cookieFrom(res)))).json()) as { user: { mentorStatus: string | null } };
     expect(body.user.mentorStatus).toBe("active");
   });
 
   it("signout_clears_session", async () => {
-    const value = cookieValue(cookieFrom(await signInByLink("bye@example.test")));
+    const value = cookieValue(cookieFrom(await signIn("bye@example.test")));
     expect((await db.pool.query("SELECT 1 FROM sessions")).rowCount).toBe(1);
 
     // Sign-out without a matching Origin is refused and changes nothing.
@@ -213,7 +210,7 @@ describe("sessions", () => {
     // A malformed, unknown or expired cookie is the same as none.
     expect(await (await me("not a cookie")).json()).toEqual({ user: null });
     expect(await (await me("A".repeat(43))).json()).toEqual({ user: null });
-    const value = cookieValue(cookieFrom(await signInByLink("expired@example.test")));
+    const value = cookieValue(cookieFrom(await signIn("expired@example.test")));
     await db.pool.query("UPDATE sessions SET expires_at = now() - interval '1 second'");
     expect(await (await me(value)).json()).toEqual({ user: null });
   });
@@ -224,7 +221,7 @@ describe("sessions", () => {
 
     // A suspended account is signed in but not a member.
     const suspended = await makePerson(db.pool, { email: "suspended@example.test", suspended: true });
-    const suspendedCookie = cookieValue(cookieFrom(await signInByLink("suspended@example.test")));
+    const suspendedCookie = cookieValue(cookieFrom(await signIn("suspended@example.test")));
     const asSuspended = { headers: { cookie: `mest_session=${suspendedCookie}` } };
     expect(await (await app.request("/api/guarded/user", asSuspended)).json()).toEqual({ id: suspended });
     const notMember = await app.request("/api/guarded/member", asSuspended);
@@ -232,7 +229,7 @@ describe("sessions", () => {
     expect(await notMember.json()).toEqual({ code: "not_member" });
 
     const member = await makePerson(db.pool, { email: "member@example.test" });
-    const memberCookie = cookieValue(cookieFrom(await signInByLink("member@example.test")));
+    const memberCookie = cookieValue(cookieFrom(await signIn("member@example.test")));
     const asMember = { headers: { cookie: `mest_session=${memberCookie}` } };
     expect(await (await app.request("/api/guarded/member", asMember)).json()).toEqual({ id: member });
     const notAdmin = await app.request("/api/guarded/admin", asMember);
@@ -240,7 +237,7 @@ describe("sessions", () => {
     expect(await notAdmin.json()).toEqual({ code: "not_admin" });
 
     const admin = await makePerson(db.pool, { email: "admin@example.test", admin: true });
-    const adminCookie = cookieValue(cookieFrom(await signInByLink("admin@example.test")));
+    const adminCookie = cookieValue(cookieFrom(await signIn("admin@example.test")));
     const asAdmin = { headers: { cookie: `mest_session=${adminCookie}` } };
     expect(await (await app.request("/api/guarded/admin", asAdmin)).json()).toEqual({ id: admin });
     expect(((await (await me(adminCookie)).json()) as { user: { isAdmin: boolean } }).user.isAdmin).toBe(true);

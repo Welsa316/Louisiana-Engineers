@@ -111,6 +111,16 @@ export const photoLimits = {
   contentTypes: ["image/jpeg", "image/webp"] as const,
 } as const;
 
+/**
+ * Passwords (NIST SP 800-63B style): a length range and nothing else. No
+ * character classes are required; the one other rule is that a password may
+ * not be the account's own email address. Counted in code points.
+ */
+export const passwordLimits = { min: 10, max: 200 } as const;
+
+/** Emailed set-password links stay usable this long, once. */
+export const SET_PASSWORD_LINK_MINUTES = 60;
+
 /** List endpoints: `?page` (1-based) and `&size`. */
 export const paging = { defaultSize: 20, maxSize: 50 } as const;
 
@@ -127,7 +137,10 @@ export const configLimits = {
   default_max_active: { default: 3, min: 1, max: 10 },
   daily_request_limit: { default: 5, min: 1, max: 50 },
   daily_report_limit: { default: 3, min: 1, max: 20 },
+  /** Emailed set-password links (join and forgot password), per address and per network address. */
   magic_links_per_hour: { default: 5, min: 1, max: 20 },
+  /** Password sign-ins that did not succeed, per address and per network address. */
+  sign_in_failures_per_hour: { default: 10, min: 3, max: 50 },
   platform_paused: { default: false },
   retention_months: { default: 24, min: 6, max: 60 },
 } as const;

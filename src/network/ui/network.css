@@ -1884,6 +1884,29 @@
   font-size: 2rem;
   line-height: 1.1;
 }
+/* A password field and its show/hide toggle share the field's underline. */
+.pn-password {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  border-bottom: 1px solid var(--line-strong);
+  transition: border-color var(--dur) var(--ease-out);
+}
+.pn-password:focus-within {
+  border-bottom-color: var(--color-accent);
+}
+.pn-password:has(.field-input[aria-invalid="true"]) {
+  border-bottom-color: #e58a9c;
+}
+.pn-password .field-input {
+  flex: 1;
+  min-width: 0;
+  border-bottom: 0;
+}
+.pn-password-toggle {
+  flex-shrink: 0;
+  min-height: 2.75rem;
+}
 .pn-oauth {
   display: grid;
   gap: 0.625rem;

@@ -39,7 +39,8 @@ const SECTIONS: DraftSection[] = [
           items={[
             <>
               <strong className="text-fg">Your account:</strong> the email address you sign in with, when you joined and
-              last signed in, and your Google account identifier if you sign in with Google. There are no passwords.
+              last signed in, your password in a scrambled form that cannot be turned back into the password, and your
+              Google account identifier if you sign in with Google.
             </>,
             <>
               <strong className="text-fg">Your profile:</strong> what you enter when you join. For professionals: name,
@@ -56,10 +57,11 @@ const SECTIONS: DraftSection[] = [
               write in them, and the mentoring relationships that follow.
             </>,
             <>
-              <strong className="text-fg">Security records:</strong> sign-in links (stored only in a form that cannot be
-              turned back into a link), the network address a link was requested from, to limit how many are sent, your
-              browser&rsquo;s description for each signed-in session, and a log of important actions, such as profile
-              approvals and each time someone views your contact details.
+              <strong className="text-fg">Security records:</strong> links to confirm your email or reset your password
+              (stored only in a form that cannot be turned back into a link), the network address a link was requested
+              from, to limit how many are sent, recent sign-in attempts that used a wrong password, kept for about a day to stop
+              guessing, your browser&rsquo;s description for each signed-in session, and a log of important actions, such
+              as profile approvals and each time someone views your contact details.
             </>,
           ]}
         />
@@ -106,10 +108,10 @@ const SECTIONS: DraftSection[] = [
     body: (
       <>
         <p>
-          We send sign-in links and notifications through our email provider, Resend. Notification emails never
+          We send password links and notifications through our email provider, Resend. Notification emails never
           include what you wrote in a request, an email address or a phone number; they link back to the network
           instead. You choose which notifications reach your inbox in your settings, except account messages such as
-          sign-in links and deletion notices.
+          password links and deletion notices.
         </p>
       </>
     ),

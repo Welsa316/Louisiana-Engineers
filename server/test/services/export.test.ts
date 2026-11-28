@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import type { DataExport } from "@shared/types/export";
+import { hashPassword } from "../../src/auth/password";
 import { createSession } from "../../src/auth/session";
 import { wrapClient } from "../../src/db/tx";
 import { exportRoutes } from "../../src/routes/export";
@@ -317,6 +318,20 @@ describe("GET /api/me/export", () => {
       expect(data.profile).toMatchObject({ id: who });
       expect(data.requests.length).toBeGreaterThan(0);
     }
+  });
+
+  it("export_never_carries_the_password_hash", async () => {
+    const member = await makePerson(db.pool, { kind: null, approval: "pending" });
+    const hash = await hashPassword("an exported password");
+    await asSystem(db.pool, (client) =>
+      client.query("UPDATE users SET password_hash = $2, password_set_at = now() WHERE id = $1", [member, hash]),
+    );
+    const res = await download(await cookieFor(member));
+    expect(res.status).toBe(200);
+    const salt = hash.split("$")[4];
+    expect(res.text).not.toContain(salt);
+    expect(res.text).not.toContain("scrypt");
+    expect(res.text.toLowerCase()).not.toContain("password");
   });
 
   it("export_works_before_onboarding_and_needs_a_session", async () => {

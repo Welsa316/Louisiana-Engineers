@@ -1,6 +1,6 @@
 import { Hono, type Context } from "hono";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
-import { devLoginSchema, magicLinkSchema } from "@shared/schemas/auth";
+import { devLoginSchema, emailOnlySchema, loginSchema, PASSWORD_IS_EMAIL, setPasswordSchema } from "@shared/schemas/auth";
 import {
   GOOGLE_SIGN_IN_FAILED_PATH,
   SIGN_IN_FAILED_PATH,
@@ -8,6 +8,7 @@ import {
   type DevLoginResponse,
   type MeResponse,
   type SessionUser,
+  type SignedInResponse,
 } from "@shared/types/auth";
 import type { ApprovalState, MentorStatus, ProfileKind } from "@shared/types/common";
 import {
@@ -18,17 +19,20 @@ import {
   googleClient,
   type GoogleConfig,
 } from "../auth/google";
-import { consumeMagicLink, devLinks, devSignIn, endSession, requestMagicLink, type SignIn } from "../auth/magic-link";
-import { allowedOrigins, originAllowed, originCheck, sessionUserId } from "../auth/middleware";
-import { clearSessionCookie, cookieIsSecure, isSecretShaped, readSessionCookie, setSessionCookie } from "../auth/session";
+import { requestSetPasswordLink, setPasswordWithToken, type LinkRequestKind } from "../auth/email-links";
+import { allowedOrigins, originCheck, sessionUserId } from "../auth/middleware";
+import { signInWithPassword } from "../auth/password-login";
+import { clearSessionCookie, cookieIsSecure, readSessionCookie, setSessionCookie } from "../auth/session";
+import { devLinks, devSignIn, endSession, type SignIn } from "../auth/sign-in";
 import { withUser } from "../db/tx";
 import { env, type Env } from "../env";
 import { AppError } from "../http/errors";
 import { validate } from "../http/validate";
 
 /**
- * `/api/auth/*`: magic-link and Google sign-in, sign-out and the current
- * session (section 5.1). Mounted by the aggregator at `/auth`.
+ * `/api/auth/*`: email and password sign-in, the emailed set-password link
+ * (joining and forgotten passwords), Google sign-in, sign-out and the
+ * current session (section 5.1). Mounted by the aggregator at `/auth`.
  */
 
 export interface AuthRouteOptions {
@@ -59,44 +63,52 @@ export function createAuthRoutes(options: AuthRouteOptions = {}): Hono {
   const google = googleClient(googleConfig, appOrigin);
   const googleCookie = { httpOnly: true, secure, sameSite: "Lax", path: "/api/auth/google" } as const;
 
-  const signedInResponse = (c: Context, signIn: SignIn) => {
+  const signedIn = (c: Context, signIn: SignIn) => {
     setSessionCookie(c, signIn.session.value, secure);
-    return c.redirect(signIn.redirect, 303);
+    c.header("Cache-Control", "no-store");
+    return c.json<SignedInResponse>({ redirect: signIn.redirect });
   };
+  const context = (c: Context) => ({ previousCookie: readSessionCookie(c), userAgent: c.req.header("user-agent") });
 
   const app = new Hono();
 
-  app.post("/magic-link", originCheck(origins), validate(magicLinkSchema), async (c) => {
-    const { email } = c.req.valid("json");
-    const result = await requestMagicLink({ email, ip: clientIp(c, trustProxy, trustProxyHops), appOrigin });
-    if (!result.ok) throw new AppError(429, "rate_limited", "magic link rate limit");
-    if (testMode) devLinks.set(email.toLowerCase(), result.link);
+  // Join and forgot password both answer 202 {} for any well-formed address,
+  // so neither can be used to learn whether an account exists.
+  const sendLink = async (c: Context, kind: LinkRequestKind, email: string) => {
+    const result = await requestSetPasswordLink({ kind, email, ip: clientIp(c, trustProxy, trustProxyHops), appOrigin });
+    if (!result.ok) throw new AppError(429, "rate_limited", "email link rate limit");
+    if (testMode && result.link) devLinks.set(email.toLowerCase(), result.link);
     return c.json({}, 202);
+  };
+  app.post("/register", originCheck(origins), validate(emailOnlySchema), (c) => sendLink(c, "register", c.req.valid("json").email));
+  app.post("/forgot", originCheck(origins), validate(emailOnlySchema), (c) => sendLink(c, "forgot", c.req.valid("json").email));
+
+  // The set-password page posts the emailed token with the new password.
+  app.post("/password", originCheck(origins), validate(setPasswordSchema), async (c) => {
+    const { token, password } = c.req.valid("json");
+    const result = await setPasswordWithToken(token, password, context(c));
+    if (!result.ok && result.reason === "password_is_email") {
+      throw new AppError(400, "validation", "password is the address", {
+        issues: [{ code: "custom", path: ["password"], message: PASSWORD_IS_EMAIL }],
+      });
+    }
+    if (!result.ok) throw new AppError(400, "link_invalid", "set-password link refused");
+    return signedIn(c, result.signIn);
   });
 
-  // Opening the link only shows a form; mail scanners that prefetch it use nothing up.
+  app.post("/login", originCheck(origins), validate(loginSchema), async (c) => {
+    const { email, password } = c.req.valid("json");
+    const result = await signInWithPassword({ email, password, ip: clientIp(c, trustProxy, trustProxyHops) }, context(c));
+    if (!result.ok && result.reason === "rate_limited") throw new AppError(429, "rate_limited", "sign-in failure limit");
+    if (!result.ok) throw new AppError(401, "bad_credentials", "sign-in refused");
+    return signedIn(c, result.signIn);
+  });
+
+  // Magic-link sign-in was retired (0024). A link from an old email lands
+  // on the sign-in screen with an explanation instead of an error page.
   app.get("/callback", (c) => {
-    const token = c.req.query("token");
-    if (!isSecretShaped(token)) return c.redirect(SIGN_IN_FAILED_PATH, 302);
-    return c.html(continuePage(token), 200, {
-      "Cache-Control": "no-store",
-      // Same-origin keeps the token out of any Referer while leaving the
-      // form's Origin header intact (no-referrer would send Origin: null).
-      "Referrer-Policy": "same-origin",
-      "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'",
-      "X-Robots-Tag": "noindex",
-    });
-  });
-
-  app.post("/callback", async (c) => {
-    // A form navigation: every failure lands on the sign-in screen, never JSON.
-    if (!originAllowed(c, origins)) return c.redirect(SIGN_IN_FAILED_PATH, 303);
-    const token = await readToken(c);
-    const signIn = token
-      ? await consumeMagicLink(token, { previousCookie: readSessionCookie(c), userAgent: c.req.header("user-agent") })
-      : null;
-    if (!signIn) return c.redirect(SIGN_IN_FAILED_PATH, 303);
-    return signedInResponse(c, signIn);
+    c.header("Cache-Control", "no-store");
+    return c.redirect(SIGN_IN_FAILED_PATH, 302);
   });
 
   // Google sign-in. Both routes answer 404 unless the client id and secret are set.
@@ -123,7 +135,7 @@ export function createAuthRoutes(options: AuthRouteOptions = {}): Hono {
           google,
           googleConfig.clientId,
           { code: c.req.query("code"), state: c.req.query("state"), cookie: stateCookie },
-          { previousCookie: readSessionCookie(c), userAgent: c.req.header("user-agent") },
+          context(c),
         );
       } catch (error) {
         // A top-level navigation: send the person back to sign in rather than
@@ -153,10 +165,7 @@ export function createAuthRoutes(options: AuthRouteOptions = {}): Hono {
     // Test-only shortcuts for end-to-end specs. Never registered outside NODE_ENV=test.
     app.post("/dev-login", validate(devLoginSchema), async (c) => {
       const { email } = c.req.valid("json");
-      const signIn = await devSignIn(email, {
-        previousCookie: readSessionCookie(c),
-        userAgent: c.req.header("user-agent"),
-      });
+      const signIn = await devSignIn(email, context(c));
       setSessionCookie(c, signIn.session.value, secure);
       return c.json<DevLoginResponse>({ userId: signIn.userId, redirect: signIn.redirect });
     });
@@ -210,21 +219,6 @@ async function loadSessionUser(id: string): Promise<SessionUser | null> {
   };
 }
 
-/** The token from the continue form (urlencoded), or from a JSON body. */
-async function readToken(c: Context): Promise<string | null> {
-  const type = c.req.header("content-type") ?? "";
-  try {
-    if (type.includes("application/json")) {
-      const body = (await c.req.json()) as { token?: unknown };
-      return typeof body.token === "string" ? body.token : null;
-    }
-    const body = await c.req.parseBody();
-    return typeof body.token === "string" ? body.token : null;
-  } catch {
-    return null;
-  }
-}
-
 /**
  * The client address for the per-IP limit. Behind a trusted proxy, a client
  * can prepend anything to `X-Forwarded-For`, but each trusted proxy appends
@@ -249,41 +243,4 @@ export function clientIp(c: Context, trustProxy: boolean, hops = env.TRUST_PROXY
 
 function isIp(value: string): boolean {
   return /^(\d{1,3}\.){3}\d{1,3}$/.test(value) || (/^[0-9a-fA-F:.]+$/.test(value) && value.includes(":"));
-}
-
-function continuePage(token: string): string {
-  return `<!doctype html>
-<html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="robots" content="noindex">
-<title>Continue to MEST Network</title>
-<style>
-  :root { color-scheme: light dark; --bg: #f6f4fa; --card: #ffffff; --ink: #1f1a2e; --muted: #5a5470; --accent: #3b2470; --on-accent: #ffffff; --focus: #3b2470; }
-  @media (prefers-color-scheme: dark) {
-    :root { --bg: #0e0b16; --card: #1a1526; --ink: #f2eff8; --muted: #b9b2cc; --accent: #c9b6ff; --on-accent: #1a1030; --focus: #c9b6ff; }
-  }
-  * { box-sizing: border-box; }
-  body { margin: 0; min-height: 100svh; display: grid; place-items: center; padding: 16px; background: var(--bg); color: var(--ink); font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
-  main { width: 100%; max-width: 440px; padding: 32px; border-radius: 12px; background: var(--card); }
-  .brand { margin: 0 0 24px; font-size: 13px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted); }
-  h1 { margin: 0 0 12px; font-size: 24px; line-height: 1.25; letter-spacing: -0.01em; }
-  p { margin: 0 0 24px; color: var(--muted); }
-  button { width: 100%; min-height: 48px; padding: 12px 20px; border: 0; border-radius: 8px; background: var(--accent); color: var(--on-accent); font: inherit; font-weight: 600; cursor: pointer; }
-  button:focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; }
-</style>
-</head>
-<body>
-<main>
-<p class="brand">MEST Network</p>
-<h1>Finish signing in</h1>
-<p>Select the button to sign in. This link works once.</p>
-<form method="post" action="/api/auth/callback">
-<input type="hidden" name="token" value="${token}">
-<button type="submit">Continue to MEST Network</button>
-</form>
-</main>
-</body>
-</html>`;
 }

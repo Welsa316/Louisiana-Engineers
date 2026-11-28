@@ -4,7 +4,7 @@ import { env, type Env } from "../env";
 /**
  * Where rendered email goes. Production sends through Resend; without
  * `RESEND_API_KEY` (local development and tests) the message text is printed
- * to the server log instead, which is how a local magic link is read.
+ * to the server log instead, which is how a local set-password link is read.
  */
 export interface OutgoingEmail {
   to: string;
@@ -44,9 +44,9 @@ export function createResendMailer(apiKey: string, from: string, options: Resend
 
 /**
  * Stands in for Resend when there is no key. In development it prints the
- * message (how a local magic link is read). In test mode it prints nothing:
+ * message (how a local set-password link is read). In test mode it prints nothing:
  * test runs read links from the test-only dev-last-link route, and CI logs
- * must not carry working sign-in links or addresses. In production it
+ * must not carry working set-password links or addresses. In production it
  * refuses, so a missing key fails visibly in the outbox.
  */
 export function createLogMailer(nodeEnv: Env["NODE_ENV"] = env.NODE_ENV): Mailer {

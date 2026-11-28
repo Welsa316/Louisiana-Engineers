@@ -130,13 +130,13 @@ export interface Scheduler {
   stop(): Promise<void>;
 }
 
-/** Development sends email every few seconds so a magic link prints promptly. */
+/** Development sends email every few seconds so a set-password link prints promptly. */
 export const DEVELOPMENT_SEND_EMAILS_MS = 3_000;
 
 /**
  * What the server process schedules. `JOBS_ENABLED` runs every registered
  * job; development without it still runs `send-emails`, because the local
- * sign-in link is read from the printed email. Anything else runs nothing.
+ * set-password link is read from the printed email. Anything else runs nothing.
  */
 export function schedulerPlan(env: Pick<Env, "JOBS_ENABLED" | "NODE_ENV">): SchedulerOptions | null {
   const development = env.NODE_ENV === "development";

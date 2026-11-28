@@ -1,6 +1,5 @@
 import { env } from "../../env";
 import { renderDefault } from "./default";
-import { renderMagicLink } from "./magic-link";
 
 /**
  * Email templates by name. An outbox row stores a template name and its
@@ -207,4 +206,3 @@ export function compose(options: {
 }
 
 registerTemplate("default", renderDefault);
-registerTemplate("magic-link", renderMagicLink);

@@ -1,16 +1,18 @@
 /**
- * "Check your email": shown after a sign-in link was requested. The address
- * arrives in router state from the form (it never goes in the URL); opened
- * directly, the page explains itself without one. Sending another link uses
- * the same endpoint, so the hourly limit applies.
+ * "Check your email": shown after a link was requested, from Join (confirm
+ * the address and set a password) or from Forgot password (`?reset=1`,
+ * choose a new one). The address arrives in router state from the form (it
+ * never goes in the URL); opened directly, the page explains itself without
+ * one. The reset copy never says an account exists. Sending another link
+ * uses the same endpoint, so the hourly limit applies.
  */
 
 import { useState } from "react";
-import { Link, useLocation } from "react-router";
+import { Link, useLocation, useSearchParams } from "react-router";
 import { Mail } from "lucide-react";
 import { useMeta } from "../../lib/meta";
 import { Notice } from "../../ui/ui";
-import { magicLinkErrorText, requestSignInLink, type CheckEmailState } from "./MagicLinkForm";
+import { linkErrorText, requestEmailLink, type CheckEmailState } from "./forms";
 import { AuthSide } from "./shared";
 
 function stateEmail(state: unknown): string | null {
@@ -23,28 +25,41 @@ function stateEmail(state: unknown): string | null {
 export function CheckEmail() {
   useMeta({ title: "Check your email" });
   const email = stateEmail(useLocation().state);
+  const [params] = useSearchParams();
+  const reset = params.get("reset") === "1";
   const [resend, setResend] = useState<{ status: "idle" | "busy" | "sent" } | { status: "failed"; text: string }>({
     status: "idle",
   });
 
+  const sent = reset ? (
+    email ? (
+      <>
+        If an account uses <strong>{email}</strong>, we sent it a link to choose a new password. Open it on any device.
+      </>
+    ) : (
+      <>If an account uses the address you entered, a link to choose a new password is on its way.</>
+    )
+  ) : email ? (
+    <>
+      We sent a link to <strong>{email}</strong>. Open it to confirm your address and choose your password.
+    </>
+  ) : (
+    <>If you asked to join, a link to confirm your address and choose your password is on its way.</>
+  );
+
   return (
     <div className="pn-auth">
-      <AuthSide title="One link, one sign-in.">
+      <AuthSide title={reset ? "A new password, one link away." : "One link, then your password."}>
         <p className="t-lead text-fg-2 mt-6 max-w-[40ch]">
-          The link signs you in on the device where you open it. It works once and expires after 15 minutes.
+          The link works once, for 60 minutes. It opens a page where you choose a password, and you are signed in
+          straight after.
         </p>
       </AuthSide>
       <div className="pn-auth-form">
         <h1>Check your email</h1>
         <div className="mt-6">
           <Notice tone="ok" icon={<Mail size={18} aria-hidden="true" />}>
-            {email ? (
-              <>
-                We sent a sign-in link to <strong>{email}</strong>. Open it and select Continue to finish signing in.
-              </>
-            ) : (
-              <>If you asked for a sign-in link, it is on its way. Open it and select Continue to finish signing in.</>
-            )}
+            {sent}
           </Notice>
         </div>
 
@@ -53,6 +68,7 @@ export function CheckEmail() {
           <li>It can take a minute or two to arrive.</li>
           <li>Look in your spam or promotions folder for a message from MEST Network.</li>
           <li>Check the address for a typing mistake.</li>
+          {reset ? <li>No account uses that address? Join the network instead.</li> : null}
         </ul>
 
         <div className="mt-8 flex flex-wrap items-center gap-4">
@@ -64,18 +80,21 @@ export function CheckEmail() {
               onClick={async () => {
                 setResend({ status: "busy" });
                 try {
-                  await requestSignInLink(email);
+                  await requestEmailLink(reset ? "forgot" : "register", email);
                   setResend({ status: "sent" });
                 } catch (error) {
-                  setResend({ status: "failed", text: magicLinkErrorText(error) });
+                  setResend({ status: "failed", text: linkErrorText(error) });
                 }
               }}
             >
               Send another link
             </button>
           ) : null}
-          <Link to="/signin" className="link">
-            {email ? "Use a different address" : "Request a sign-in link"}
+          <Link to={reset ? "/forgot-password" : "/join"} className="link">
+            {email ? "Use a different address" : reset ? "Ask for a new link" : "Join the network"}
+          </Link>
+          <Link to="/signin" className="link link-quiet">
+            Back to sign in
           </Link>
         </div>
 

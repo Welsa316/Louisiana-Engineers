@@ -330,36 +330,38 @@ describe("outbox sender", () => {
       const member = await makePerson(db.pool, { email: "local@example.test" });
       await notify(member, { category: "account", email: true });
       await withSystem((tx) =>
-        tx.query("SELECT enqueue_email('link@example.test', 'magic-link', $1::jsonb)", [
-          JSON.stringify({ link: "http://127.0.0.1:8787/api/auth/callback?token=abc" }),
+        tx.query("SELECT enqueue_email('link@example.test', 'verify-email', $1::jsonb)", [
+          JSON.stringify({ link: "http://127.0.0.1:8787/network/set-password?token=abc" }),
         ]),
       );
       const result = await withSystem((tx) => sendOutboxBatch(tx, 50, createLogMailer("development")));
       expect(result).toEqual({ sent: 2, failed: 0, gaveUp: 0 });
       const printed = log.mock.calls.map((args) => args.join(" ")).join("\n");
-      expect(printed).toContain("http://127.0.0.1:8787/api/auth/callback?token=abc");
+      expect(printed).toContain("http://127.0.0.1:8787/network/set-password?token=abc");
       expect(printed).toContain("Open MEST Network to see it.");
 
-      // A sent magic link no longer keeps its token in the outbox.
-      const magic = (await outboxRows()).find((r) => r.template === "magic-link")!;
-      expect(magic.sent_at).not.toBeNull();
-      expect(magic.payload).toEqual({});
+      // A sent set-password link no longer keeps its token in the outbox.
+      const verify = (await outboxRows()).find((r) => r.template === "verify-email")!;
+      expect(verify.sent_at).not.toBeNull();
+      expect(verify.payload).toEqual({});
     } finally {
       log.mockRestore();
     }
 
     // In test mode (CI, Playwright) nothing is printed: test runs read links
     // from the test-only dev-last-link route, and CI logs must not carry
-    // working sign-in links or addresses.
+    // working set-password links or addresses.
     const quiet = vi.spyOn(console, "log").mockImplementation(() => {});
     try {
       await withSystem((tx) =>
-        tx.query("SELECT enqueue_email('ci@example.test', 'magic-link', $1::jsonb)", [
-          JSON.stringify({ link: "http://127.0.0.1:8787/api/auth/callback?token=ci-token" }),
+        tx.query("SELECT enqueue_email('ci@example.test', 'password-reset', $1::jsonb)", [
+          JSON.stringify({ link: "http://127.0.0.1:8787/network/set-password?token=ci-token" }),
         ]),
       );
       const ci = await withSystem((tx) => sendOutboxBatch(tx, 50, createLogMailer("test")));
       expect(ci).toEqual({ sent: 1, failed: 0, gaveUp: 0 });
+      const reset = (await outboxRows()).find((r) => r.template === "password-reset")!;
+      expect(reset.payload).toEqual({});
       const printed = quiet.mock.calls.map((args) => args.join(" ")).join("\n");
       expect(printed).not.toContain("ci-token");
       expect(printed).not.toContain("ci@example.test");
@@ -367,8 +369,8 @@ describe("outbox sender", () => {
       quiet.mockRestore();
     }
 
-    // In production, a missing key is a failure, never a printed sign-in link.
-    await withSystem((tx) => tx.query("SELECT enqueue_email('prod@example.test', 'magic-link', '{\"link\":\"x\"}')"));
+    // In production, a missing key is a failure, never a printed set-password link.
+    await withSystem((tx) => tx.query("SELECT enqueue_email('prod@example.test', 'verify-email', '{\"link\":\"x\"}')"));
     const prod = await withSystem((tx) => sendOutboxBatch(tx, 50, createLogMailer("production")));
     expect(prod).toEqual({ sent: 0, failed: 1, gaveUp: 0 });
   });
@@ -376,12 +378,23 @@ describe("outbox sender", () => {
 
 describe("template registry", () => {
   it("renders_registered_templates_and_falls_back_to_default", () => {
-    const magic = renderTemplate("magic-link", { link: "http://127.0.0.1:8787/api/auth/callback?token=t<1>" });
-    expect(magic.subject).toBe("Your sign-in link for MEST Network");
-    expect(magic.text).toContain("http://127.0.0.1:8787/api/auth/callback?token=t<1>");
-    expect(magic.html).toContain("token=t&lt;1&gt;");
-    expect(magic.html).not.toContain("t<1>");
-    expect(`${magic.subject}${magic.text}${magic.html}`).not.toMatch(/—/);
+    const link = "http://127.0.0.1:8787/network/set-password?token=abc&x=1";
+    const verify = renderTemplate("verify-email", { link });
+    expect(verify.subject).toBe("Confirm your email for MEST Network");
+    expect(verify.text).toContain(`Set your password: ${link}`);
+    expect(verify.text).toContain("60 minutes");
+    expect(verify.text).toContain("you can ignore this email");
+    expect(verify.html).toContain("token=abc&amp;x=1");
+    const reset = renderTemplate("password-reset", { link });
+    expect(reset.subject).toBe("Reset your MEST Network password");
+    expect(reset.text).toContain(`Choose a new password: ${link}`);
+    expect(reset.text).toContain("60 minutes");
+    expect(reset.text).toContain("you can ignore this email");
+    for (const email of [verify, reset]) expect(`${email.subject}${email.text}${email.html}`).not.toMatch(/—/);
+    // A link off the app never reaches the email.
+    const offApp = renderTemplate("password-reset", { link: "https://attacker.example/network/set-password?token=abc" });
+    expect(offApp.text).not.toContain("attacker.example");
+    expect(offApp.text).toContain("http://127.0.0.1:8787/network/forgot-password");
 
     // A name no template registers (Task 20 registered request-received and the rest).
     const fallback = renderTemplate("not-registered-yet", { title: "New request", body: "<b>Hi</b>", link: "/network/mentor" });

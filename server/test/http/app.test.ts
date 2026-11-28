@@ -50,6 +50,17 @@ describe("http skeleton", () => {
     }
   });
 
+  it("the_set_password_page_sends_no_referrer_and_is_not_cached", async () => {
+    const res = await app.request(`/network/set-password?token=${"A".repeat(43)}`);
+    expect(res.status).toBe(200);
+    expect(res.headers.get("referrer-policy")).toBe("no-referrer");
+    expect(res.headers.get("cache-control")).toBe("no-store");
+    expect(await res.text()).toContain('<meta name="robots" content="noindex" />');
+    // Other network pages keep the ordinary headers.
+    const other = await app.request("/network/signin");
+    expect(other.headers.get("referrer-policy")).toBeNull();
+  });
+
   it("static_prefixes_serve_files_with_types_and_caching", async () => {
     const js = await app.request("/assets/app-abc123.js");
     expect(js.status).toBe(200);

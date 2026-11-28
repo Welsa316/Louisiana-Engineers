@@ -2,7 +2,7 @@
  * Settings, Notifications (03 section 10): which emails a member gets, one
  * switch per category. Each switch saves on its own with
  * `PATCH /api/me/settings`; in-app notifications are always kept, and
- * account emails (sign-in links, deletion) are always sent, so neither has a
+ * account emails (password links, deletion) are always sent, so neither has a
  * switch. Which rows show depends on what the member can receive.
  */
 
@@ -139,7 +139,7 @@ export function NotificationSettings() {
           <aside className="grid grid-cols-1 gap-6 min-w-0" aria-label="Always sent">
             <Card title="Always sent" lift>
               <ul className="grid gap-3 t-small text-fg-2">
-                <li>Sign-in links you ask for.</li>
+                <li>Links you ask for to confirm your email or reset your password.</li>
                 <li>Messages about your account, such as a scheduled deletion or an administrator's action on your profile.</li>
               </ul>
             </Card>

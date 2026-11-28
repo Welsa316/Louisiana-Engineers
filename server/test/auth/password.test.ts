@@ -1,0 +1,251 @@
+import { createHash } from "node:crypto";
+import { Hono } from "hono";
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { hashPassword, verifyPassword } from "../../src/auth/password";
+import { createAuthRoutes } from "../../src/routes/auth";
+import { asSystem, asUser, createTestDb, testApp, truncateAll, type TestDb } from "../harness";
+import { makePerson } from "../policies/fixtures";
+import { login, sessionCookie, setPasswordByEmail } from "./flows";
+
+/**
+ * Passwords (02 section 5.1): scrypt hashing, email and password sign-in
+ * with one answer for every failure, the hourly failure limit, and where the
+ * hash may never go (app_user, a deleted account).
+ */
+
+let db: TestDb;
+
+beforeAll(async () => {
+  db = await createTestDb();
+});
+
+afterAll(async () => {
+  await db.close();
+});
+
+beforeEach(async () => {
+  await truncateAll(db.pool);
+  await db.pool.query("UPDATE config SET value = '10' WHERE key = 'sign_in_failures_per_hour'");
+  await db.pool.query("UPDATE config SET value = '20' WHERE key = 'magic_links_per_hour'");
+});
+
+const app = testApp(new Hono().route("/auth", createAuthRoutes({ trustProxy: true })));
+const sha256 = (value: string) => createHash("sha256").update(value).digest("hex");
+const PASSWORD = "levee walk at sunrise";
+
+async function member(email: string, password = PASSWORD): Promise<string> {
+  const res = await setPasswordByEmail(app, email, password, { ip: "203.0.113.200" });
+  expect(res.status).toBe(200);
+  return (await db.pool.query<{ id: string }>("SELECT id FROM users WHERE email = $1", [email])).rows[0].id;
+}
+
+async function attempts(): Promise<number> {
+  return (await db.pool.query<{ n: number }>("SELECT count(*)::int AS n FROM sign_in_attempts")).rows[0].n;
+}
+
+describe("password hashing", () => {
+  it("hash_round_trips_and_refuses_a_wrong_password", async () => {
+    const stored = await hashPassword("correct horse battery");
+    const [scheme, n, r, p, salt, key] = stored.split("$");
+    expect([scheme, n, r, p]).toEqual(["scrypt", "32768", "8", "1"]);
+    expect(Buffer.from(salt, "base64")).toHaveLength(16);
+    expect(Buffer.from(key, "base64")).toHaveLength(64);
+
+    expect(await verifyPassword("correct horse battery", stored)).toBe(true);
+    expect(await verifyPassword("correct horse batterY", stored)).toBe(false);
+    expect(await verifyPassword("", stored)).toBe(false);
+    // A fresh salt every time: the same password never hashes the same.
+    const again = await hashPassword("correct horse battery");
+    expect(again).not.toBe(stored);
+    expect(await verifyPassword("correct horse battery", again)).toBe(true);
+    // The same characters typed another way (NFC and NFD) compare equal.
+    expect(await verifyPassword("café au lait!", await hashPassword("café au lait!"))).toBe(true);
+  });
+
+  it("a_missing_hash_still_costs_a_full_scrypt", async () => {
+    // Timing must not tell an unknown address from a wrong password. Medians
+    // of a few runs, compared loosely: scrypt takes tens of milliseconds, an
+    // early return takes none.
+    const stored = await hashPassword("a real password here");
+    await verifyPassword("warm up the dummy", null);
+    const median = async (stored: string | null) => {
+      const times: number[] = [];
+      for (let i = 0; i < 5; i += 1) {
+        const start = performance.now();
+        await verifyPassword("some guess or other", stored);
+        times.push(performance.now() - start);
+      }
+      return times.sort((a, b) => a - b)[2];
+    };
+    const real = await median(stored);
+    const missing = await median(null);
+    expect(real).toBeGreaterThan(5);
+    expect(missing).toBeGreaterThan(real * 0.5);
+  });
+
+  it("no_hash_or_an_unreadable_one_never_matches", async () => {
+    for (const stored of [null, undefined, "", "plain text", "scrypt$1$1$1$AAAA$AAAA", "bcrypt$10$abc"]) {
+      expect(await verifyPassword("anything at all", stored), String(stored)).toBe(false);
+    }
+  });
+});
+
+describe("password sign-in", () => {
+  it("login_signs_in_and_lands_on_the_right_page", async () => {
+    const id = await member("Sumaya@Example.test");
+    await db.pool.query("UPDATE users SET last_sign_in_at = now() - interval '3 days' WHERE id = $1", [id]);
+
+    const res = await login(app, "sumaya@example.test", PASSWORD, { userAgent: "vitest" });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ redirect: "/network/onboarding" });
+    const cookie = sessionCookie(res);
+    const session = await db.pool.query<{ user_id: string }>("SELECT user_id FROM sessions WHERE id = $1", [sha256(cookie)]);
+    expect(session.rows).toEqual([{ user_id: id }]);
+    const me = await app.request("/api/auth/me", { headers: { cookie: `mest_session=${cookie}` } });
+    expect(((await me.json()) as { user: { id: string } }).user.id).toBe(id);
+
+    const signedIn = await db.pool.query<{ recent: boolean }>(
+      "SELECT last_sign_in_at > now() - interval '1 minute' AS recent FROM users WHERE id = $1",
+      [id],
+    );
+    expect(signedIn.rows[0].recent).toBe(true);
+    // A success leaves nothing counted against the address.
+    expect(await attempts()).toBe(0);
+
+    // Signing in again rotates this browser's session.
+    const again = await login(app, "sumaya@example.test", PASSWORD, { cookie });
+    expect((await db.pool.query("SELECT 1 FROM sessions WHERE id = $1", [sha256(cookie)])).rowCount).toBe(0);
+    expect(sessionCookie(again)).not.toBe(cookie);
+
+    // An onboarded member goes home.
+    await db.pool.query("UPDATE profiles SET kind = 'student' WHERE id = $1", [id]);
+    expect(await (await login(app, "sumaya@example.test", PASSWORD)).json()).toEqual({ redirect: "/network/me" });
+  });
+
+  it("every_failure_answers_the_same_401", async () => {
+    await member("has-password@example.test");
+    await makePerson(db.pool, { email: "no-password@example.test" });
+
+    const seen = [];
+    for (const [email, password] of [
+      ["has-password@example.test", "not the password"],
+      ["no-password@example.test", PASSWORD],
+      ["nobody@example.test", PASSWORD],
+    ]) {
+      const res = await login(app, email, password);
+      seen.push({ status: res.status, body: await res.text(), cookie: res.headers.get("set-cookie") });
+    }
+    expect(seen[0]).toEqual({ status: 401, body: JSON.stringify({ code: "bad_credentials" }), cookie: null });
+    expect(seen[1]).toEqual(seen[0]);
+    expect(seen[2]).toEqual(seen[0]);
+    expect((await db.pool.query("SELECT 1 FROM sessions WHERE user_id IN (SELECT id FROM users WHERE email <> 'has-password@example.test')")).rowCount).toBe(0);
+
+    // An empty password is a validation error, not a guess.
+    const empty = await login(app, "has-password@example.test", "");
+    expect(empty.status).toBe(400);
+  });
+
+  it("failures_are_limited_per_address", async () => {
+    await member("target@example.test");
+    // Ten wrong guesses an hour for one address, from ten networks.
+    for (let i = 0; i < 10; i += 1) {
+      expect((await login(app, "target@example.test", `guess number ${i}`, { ip: `198.51.100.${i + 1}` })).status, `guess ${i}`).toBe(401);
+    }
+    // The eleventh is refused before the password is checked, even the right one.
+    const locked = await login(app, "TARGET@example.test", PASSWORD, { ip: "198.51.100.99" });
+    expect(locked.status).toBe(429);
+    expect(await locked.json()).toEqual({ code: "rate_limited" });
+    expect(locked.headers.get("set-cookie")).toBeNull();
+    expect(await attempts()).toBe(10);
+
+    // Failures older than an hour no longer count.
+    await db.pool.query("UPDATE sign_in_attempts SET created_at = created_at - interval '61 minutes'");
+    expect((await login(app, "target@example.test", PASSWORD, { ip: "198.51.100.99" })).status).toBe(200);
+
+    // The limit is the config row, not a constant.
+    await db.pool.query("UPDATE config SET value = '3' WHERE key = 'sign_in_failures_per_hour'");
+    for (let i = 0; i < 3; i += 1) await login(app, "target@example.test", "wrong again", { ip: `192.0.2.${i + 1}` });
+    expect((await login(app, "target@example.test", PASSWORD, { ip: "192.0.2.9" })).status).toBe(429);
+  });
+
+  it("failures_are_limited_per_network_address", async () => {
+    await member("someone@example.test");
+    // Ten guesses from one network, each at a different address.
+    for (let i = 0; i < 10; i += 1) {
+      expect((await login(app, `person${i}@example.test`, "some password", { ip: "192.0.2.50" })).status).toBe(401);
+    }
+    expect((await login(app, "someone@example.test", PASSWORD, { ip: "192.0.2.50" })).status).toBe(429);
+    // The address itself is not locked from elsewhere.
+    expect((await login(app, "someone@example.test", PASSWORD, { ip: "192.0.2.51" })).status).toBe(200);
+
+    // Guesses sent all at once are counted while they are in flight.
+    const burst = await Promise.all(
+      Array.from({ length: 14 }, (_, i) => login(app, `burst${i}@example.test`, "some password", { ip: "198.51.100.77" })),
+    );
+    const statuses = burst.map((res) => res.status);
+    expect(statuses.filter((s) => s === 401)).toHaveLength(10);
+    expect(statuses.filter((s) => s === 429)).toHaveLength(4);
+  });
+
+  it("setting_a_password_clears_the_failures_for_that_address", async () => {
+    await member("locked-out@example.test");
+    for (let i = 0; i < 10; i += 1) await login(app, "locked-out@example.test", "wrong guess here", { ip: `198.51.100.${i + 1}` });
+    expect((await login(app, "locked-out@example.test", PASSWORD, { ip: "198.51.100.50" })).status).toBe(429);
+
+    const reset = await setPasswordByEmail(app, "locked-out@example.test", "my new password", { via: "forgot", ip: "198.51.100.60" });
+    expect(reset.status).toBe(200);
+    expect((await login(app, "locked-out@example.test", "my new password", { ip: "198.51.100.50" })).status).toBe(200);
+  });
+});
+
+describe("where the hash never goes", () => {
+  it("app_user_cannot_read_the_password_columns_or_the_attempts", async () => {
+    const id = await member("private@example.test");
+    for (const sql of [
+      "SELECT password_hash FROM users",
+      "SELECT password_set_at FROM users",
+      "SELECT id FROM users",
+      "SELECT * FROM sign_in_attempts",
+    ]) {
+      await expect(asUser(db.pool, id, (client) => client.query(sql)), sql).rejects.toThrow(/permission denied/);
+    }
+    // Not even an administrator's session can.
+    const admin = await makePerson(db.pool, { admin: true });
+    await expect(asUser(db.pool, admin, (client) => client.query("SELECT password_hash FROM users"))).rejects.toThrow(
+      /permission denied/,
+    );
+  });
+
+  it("the_deletion_sweep_clears_the_password", async () => {
+    const id = await member("leaving@example.test");
+    await login(app, "leaving@example.test", "a wrong password");
+    expect(await attempts()).toBe(1);
+
+    await asSystem(db.pool, async (client) => {
+      const d = await client.query<{ id: string }>(
+        `INSERT INTO account_deletions (profile_id, execute_after, previous_visibility)
+         VALUES ($1, now() - interval '1 minute', 'public') RETURNING id`,
+        [id],
+      );
+      const done = await client.query<{ ok: boolean }>("SELECT execute_account_deletion($1) AS ok", [d.rows[0].id]);
+      expect(done.rows[0].ok).toBe(true);
+    });
+
+    const row = await db.pool.query<{ email: string | null; password_hash: string | null; password_set_at: Date | null }>(
+      "SELECT email, password_hash, password_set_at FROM users WHERE id = $1",
+      [id],
+    );
+    expect(row.rows).toEqual([{ email: null, password_hash: null, password_set_at: null }]);
+    expect(await attempts()).toBe(0);
+    expect((await login(app, "leaving@example.test", PASSWORD)).status).toBe(401);
+  });
+
+  it("changing_an_address_keeps_the_password", async () => {
+    // The trigger fires only when the address goes, not on any other update.
+    const id = await member("stays@example.test");
+    await db.pool.query("UPDATE users SET email = 'moved@example.test', last_sign_in_at = now() WHERE id = $1", [id]);
+    const row = await db.pool.query<{ has: boolean }>("SELECT password_hash IS NOT NULL AS has FROM users WHERE id = $1", [id]);
+    expect(row.rows[0].has).toBe(true);
+    expect((await login(app, "moved@example.test", PASSWORD)).status).toBe(200);
+  });
+});

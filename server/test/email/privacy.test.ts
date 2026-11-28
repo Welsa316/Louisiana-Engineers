@@ -16,7 +16,7 @@ import { asSystem, createTestDb, truncateAll, type TestDb } from "../harness";
 
 const APP_ORIGIN = "https://network.example.test";
 
-/** Every template this task adds. `default` and `magic-link` come from Task 5. */
+/** Every notification template. `default` comes from Task 5. */
 const TEMPLATES = [
   "request-received",
   "request-reminder",
@@ -39,6 +39,13 @@ const TEMPLATES = [
 ] as const;
 
 type TemplateName = (typeof TEMPLATES)[number];
+
+/**
+ * The account emails with no in-app notification: queued straight through
+ * `enqueue_email` by the auth module, carrying only the set-password link.
+ */
+const AUTH_TEMPLATES = ["verify-email", "password-reset"] as const;
+const SET_PASSWORD_LINK = `${APP_ORIGIN}/network/set-password?token=${"T".repeat(43)}`;
 
 let db: TestDb;
 const requestId = seedRequestId("req-1009");
@@ -256,7 +263,38 @@ function leaks(email: RenderedEmail): string[] {
 
 describe("email templates", () => {
   it("registers every template from the plan", () => {
-    expect(TEMPLATES.filter((name) => !hasTemplate(name))).toEqual([]);
+    expect([...TEMPLATES, ...AUTH_TEMPLATES].filter((name) => !hasTemplate(name))).toEqual([]);
+  });
+
+  it.each(AUTH_TEMPLATES)("%s carries only its link, even when handed private values", async (template) => {
+    // The caller even passes the private keys; enqueue_email drops them.
+    const payload = await asSystem(db.pool, async (client) => {
+      await client.query("SELECT enqueue_email($1, $2, $3::jsonb)", [
+        amina.email,
+        template,
+        JSON.stringify({ link: SET_PASSWORD_LINK, ...privateKeys() }),
+      ]);
+      const row = await client.query<{ payload: TemplateData }>(
+        "SELECT payload FROM email_outbox WHERE template = $1 ORDER BY created_at DESC LIMIT 1",
+        [template],
+      );
+      return row.rows[0].payload;
+    });
+    const email = renderTemplate(template, payload, { appOrigin: APP_ORIGIN });
+    expect(leaks(email)).toEqual([]);
+    expect(email.subject).toMatch(/MEST Network/);
+    expect(email.text).toContain(SET_PASSWORD_LINK);
+    expect(email.html).toContain(`href="${SET_PASSWORD_LINK}"`);
+    expect(email.text).toContain("60 minutes");
+
+    // Other keys a careless caller might add are never echoed either.
+    const s = privateKeys();
+    const loud = renderTemplate(
+      template,
+      { link: SET_PASSWORD_LINK, title: s.why, body: s.goals, message: s.scheduling_note, email: s.email, contact: { phone: s.phone } },
+      { appOrigin: APP_ORIGIN },
+    );
+    expect(leaks(loud)).toEqual([]);
   });
 
   it.each(TEMPLATES)("%s renders the stored payload without the request text or contact details", async (template) => {

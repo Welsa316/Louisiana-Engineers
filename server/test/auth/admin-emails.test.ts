@@ -1,8 +1,11 @@
+import { Hono } from "hono";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { signInEmail } from "../../src/auth/magic-link";
+import { signInEmail } from "../../src/auth/sign-in";
 import { withSystem } from "../../src/db/tx";
 import { env, loadEnv } from "../../src/env";
-import { createTestDb, truncateAll, type TestDb } from "../harness";
+import { createAuthRoutes } from "../../src/routes/auth";
+import { createTestDb, testApp, truncateAll, type TestDb } from "../harness";
+import { login, setPasswordByEmail } from "./flows";
 
 /**
  * ADMIN_EMAILS: a listed address becomes an administrator the first time it
@@ -44,6 +47,18 @@ describe("ADMIN_EMAILS", () => {
     // Every later sign-in lands there too while no profile has been filled in.
     const again = await withSystem((tx) => signInEmail(tx, "first-admin@example.test"));
     expect(again.redirect).toBe("/network/admin");
+  });
+
+  it("listed_address_is_admin_once_it_sets_its_password_and_at_every_sign_in", async () => {
+    const app = testApp(new Hono().route("/auth", createAuthRoutes({ trustProxy: true })));
+    const set = await setPasswordByEmail(app, "First-Admin@Example.test", "the first admin password");
+    expect(set.status).toBe(200);
+    expect(await set.json()).toEqual({ redirect: "/network/admin" });
+    const id = (await db.pool.query<{ id: string }>("SELECT id FROM users WHERE email = 'first-admin@example.test'")).rows[0].id;
+    expect(await isAdmin(id)).toBe(true);
+
+    const again = await login(app, "first-admin@example.test", "the first admin password");
+    expect(await again.json()).toEqual({ redirect: "/network/admin" });
   });
 
   it("unlisted_address_is_an_ordinary_new_member", async () => {

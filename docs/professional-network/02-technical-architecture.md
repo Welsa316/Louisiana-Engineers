@@ -26,7 +26,7 @@ The platform is one Node 22 service and one Postgres database, both on Railway. 
 4. **Privacy still maps directly to the database.** Every "who can see this" rule in the requirements is a row-level or column-level rule. Postgres Row Level Security (RLS) expresses those rules once, in the database, where every query has to obey them. The API runs every request as a database role that cannot bypass RLS, so a bug in a route cannot return a phone number the policy does not return.
 5. **Portability.** The data is ordinary Postgres. An export is a `pg_dump`. The schema, policies and functions are plain SQL migrations and move to any Postgres host unchanged.
 
-Trade-off accepted: authentication, sessions, email sending and the request helpers are our code rather than a managed product. The mitigation is to keep that code small and boring (magic links and Google only, no passwords, a sessions table, an outbox table) and to keep every authorization rule in RLS and `SECURITY DEFINER` SQL functions, where it was going to live anyway. The TypeScript service layer validates input and calls those functions; it never decides who may see what.
+Trade-off accepted: authentication, sessions, email sending and the request helpers are our code rather than a managed product. The mitigation is to keep that code small and boring (email and password with an emailed set-password link, Google as an option, scrypt from the Node standard library, a sessions table, an outbox table) and to keep every authorization rule in RLS and `SECURITY DEFINER` SQL functions, where it was going to live anyway. The TypeScript service layer validates input and calls those functions; it never decides who may see what.
 
 Alternatives considered:
 
@@ -56,8 +56,8 @@ Alternatives considered:
 | HTTP | Hono 4 | Sub-apps per area mounted under `/api`; a global error handler; an Origin check on every non-GET request |
 | Database | `pg` 8, no ORM | SQL in numbered migrations under `server/migrations/`; parameterized queries in services |
 | Validation | zod 3 | `validate(schema)` middleware answers `400 { code: 'validation', issues }` |
-| Sign-in | Magic link (our code) and Google OAuth through `arctic` | No passwords. See section 5.1 |
-| Email | Resend SDK | Drained from `email_outbox` by an in-process job; without an API key outside production the job marks rows sent and logs the text body, which is how a local magic link is read; in production a missing key is a recorded send failure, so a working sign-in link never reaches the logs |
+| Sign-in | Email and password (our code, `node:crypto` scrypt) with an emailed set-password link, and Google OAuth through `arctic` | See section 5.1 |
+| Email | Resend SDK | Drained from `email_outbox` by an in-process job; without an API key outside production the job marks rows sent and logs the text body, which is how a local set-password link is read; in production a missing key is a recorded send failure, so a working link never reaches the logs |
 | Jobs | In-process scheduler | One interval per job under a lock row in `job_runs`; see section 4.6 |
 | Tests | vitest for the server and the shared schemas (policy and function tests run against a real Postgres), Playwright with `@axe-core/playwright` for end-to-end checks at 375 and 1280 | Every test database is private to its worker (`mest_test_<WORKTREE_ID>`) |
 
@@ -76,7 +76,7 @@ server/
   migrations/0001..0009_*.sql    hand-written, numbered, forward-only
   src/index.ts                   Hono app, static dist, /network/* fallback, meta injection, health
   src/env.ts, src/db/{pool,migrate,tx}.ts, src/http/{errors,validate}.ts, src/audit.ts
-  src/auth/{magic-link,google,session,middleware}.ts
+  src/auth/{sign-in,password,password-login,email-links,google,session,middleware,admin-grant}.ts
   src/email/{resend,outbox,templates/*}.ts
   src/jobs/{scheduler,send-emails,expire-requests,reminders,resume-paused,retention,deletions,digest}.ts
   src/services/*.ts              input validation and calls to SQL functions and views
@@ -101,7 +101,7 @@ The service has four runtime pieces. Each has a defined job.
 | Piece | Used for |
 | --- | --- |
 | Postgres (Railway) | All data, all authorization (RLS), all state transitions (`SECURITY DEFINER` SQL functions), the email outbox and the job lock rows |
-| API (Hono) | Validates input, opens a transaction as the acting user, calls a SQL function or reads a view, returns the result. Magic link and Google sign-in, sessions and the cookie. Answers `/api/health` |
+| API (Hono) | Validates input, opens a transaction as the acting user, calls a SQL function or reads a view, returns the result. Password and Google sign-in, the set-password link, sessions and the cookie. Answers `/api/health` |
 | Jobs (same process) | Draining the email outbox, request expiry, reminders, resuming paused mentors, retention, the deletion sweep and the weekly administrator digest. Each selects ids and calls a SQL function |
 | Static serving (same process) | `dist/` for the landing page and the network app, with the `/network/*` fallback and server-injected meta tags for public profiles |
 
@@ -492,7 +492,7 @@ One table of numbers, kept in `shared/limits.ts` and used three times: by the zo
 
 #### users (MVP)
 
-The account. Created by the first successful magic-link callback or Google sign-in. The only table that holds the account email.
+The account. Created when an address first sets its password from the emailed link, or by a first Google sign-in. The only table that holds the account email and the only one that holds a password hash.
 
 | Column | Type | Notes |
 | --- | --- | --- |
@@ -503,8 +503,10 @@ The account. Created by the first successful magic-link callback or Google sign-
 | `created_at`, `last_sign_in_at` | timestamptz | |
 | `suspended_at` | timestamptz, nullable | Set by `admin_resolve_report` with the `suspend_requests` action; `is_member()` is false while set |
 | `deleted_at` | timestamptz, nullable | Set by the deletion sweep; the row stays as a tombstone |
+| `password_hash` | text, nullable | `scrypt$N$r$p$<salt>$<hash>` (base64); null until a password is set, and for Google-only accounts. Cleared by the `users_forget_password` trigger when the sweep sets `email` to null (0024) |
+| `password_set_at` | timestamptz, nullable | When the current password was chosen; set and cleared with the hash |
 
-No RLS policy grants `app_user` a direct read of `users`. The owner learns their own verification state through `is_member()` and `GET /api/auth/me`; the auth module reads and writes the table inside `withSystem`.
+No RLS policy grants `app_user` a direct read of `users`, and no column grant exists, so neither password column is reachable from a request's role or the export. The owner learns their own verification state through `is_member()` and `GET /api/auth/me`; the auth module reads and writes the table inside `withSystem`.
 
 #### sessions (MVP)
 
@@ -512,24 +514,35 @@ No RLS policy grants `app_user` a direct read of `users`. The owner learns their
 | --- | --- | --- |
 | `id` | text PK | `sha256(cookie value)`; the raw value exists only in the cookie |
 | `user_id` | uuid FK users | |
-| `expires_at` | timestamptz | 30 days from the last callback; rotated on each callback |
+| `expires_at` | timestamptz | 30 days from sign-in; a new one replaces the browser's previous session at every sign-in |
 | `created_at` | timestamptz | |
 | `user_agent` | text | Kept for a later "where am I signed in" screen; never shown to others |
 
 #### auth_tokens (MVP)
 
-One row per magic link sent. The link carries the raw token; the table stores only its hash.
+One row per set-password link sent (joining or a forgotten password). The link carries the raw token; the table stores only its hash.
 
 | Column | Type | Notes |
 | --- | --- | --- |
 | `id` | uuid PK | |
 | `email` | citext | The address the link was sent to |
 | `token_hash` | text, unique | `sha256` of 32 random bytes |
-| `purpose` | text | `magic-link` in Phase 1 |
-| `expires_at` | timestamptz | 15 minutes after creation |
-| `used_at` | timestamptz, nullable | Set when consumed; a used or expired token is refused |
+| `purpose` | text | `set-password` (0024); rows from before then say `magic-link` and were all marked used |
+| `expires_at` | timestamptz | 60 minutes after creation |
+| `used_at` | timestamptz, nullable | Set when consumed, and on every other open link for the address when a password is set; a used or expired token is refused. A forgot-password request for an address with no account stores a row born used, so it counts toward the limit exactly like one that sent mail |
 | `ip` | inet, nullable | For the per-IP rate limit; `TRUST_PROXY` decides whether `X-Forwarded-For` is read |
 | `created_at` | timestamptz | Counted for the per-address and per-IP rate limits |
+
+#### sign_in_attempts (0024)
+
+One row per password sign-in that has not succeeded. A row is written before the password is checked and deleted when it matches, so guesses still in flight are counted too. Read and written by the auth module inside `withSystem` only; `app_user` has no privilege on it.
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| `id` | bigint identity PK | |
+| `email` | citext | The address that was tried, whether or not it has an account |
+| `ip` | inet, nullable | As for `auth_tokens` |
+| `created_at` | timestamptz | Counted for `sign_in_failures_per_hour`; rows older than a day are deleted at the next sign-in attempt, and every row for an address goes when it sets a password or when its account is deleted |
 
 #### config (MVP)
 
@@ -550,6 +563,7 @@ Seeded rows and the ranges `admin_update_config` enforces:
 | `daily_request_limit` | 5 | 1..50 |
 | `daily_report_limit` | 3 | 1..20 |
 | `magic_links_per_hour` | 5 | 1..20 |
+| `sign_in_failures_per_hour` | 10 | 3..50 |
 | `platform_paused` | `false` | boolean |
 | `retention_months` | 24 | 6..60 |
 
@@ -862,7 +876,7 @@ Rows store the template name and data; the `send-emails` job renders at send tim
 | Column | Type | Notes |
 | --- | --- | --- |
 | `id` | uuid PK | |
-| `notification_id` | uuid FK notifications, nullable | Null for emails with no in-app row (magic links) |
+| `notification_id` | uuid FK notifications, nullable | Null for emails with no in-app row (`verify-email`, `password-reset`) |
 | `to_email` | citext | A transient copy of the address (as is `auth_tokens.email`); unreadable by `app_user` and deleted with the account (section 8) |
 | `template` | text | |
 | `payload` | jsonb | Same privacy rule as `notifications.payload` |
@@ -1048,7 +1062,7 @@ Jobs run inside the API process when `JOBS_ENABLED` is true (one Railway service
 
 | Job | Every | Action |
 | --- | --- | --- |
-| `send-emails` | 60 s | Renders and sends up to 50 `email_outbox` rows through Resend; sets `sent_at`, or `attempts + 1` with `last_error`, and gives up after 3 attempts. Without `RESEND_API_KEY` outside production it marks rows sent and logs the text body; in production it records a failure instead. Each row is claimed and marked in its own short transaction, so one failure cannot resend a batch (at-least-once per row only across a crash between send and commit). In development this job always runs so magic links print |
+| `send-emails` | 60 s | Renders and sends up to 50 `email_outbox` rows through Resend; sets `sent_at`, or `attempts + 1` with `last_error`, and gives up after 3 attempts. Without `RESEND_API_KEY` outside production it marks rows sent and logs the text body; in production it records a failure instead. Each row is claimed and marked in its own short transaction, so one failure cannot resend a batch (at-least-once per row only across a crash between send and commit). In development this job always runs so set-password links print |
 | `expire-requests` | 1 h | `pending` requests past `expires_at`: `expire_request(id)` |
 | `reminders` | 24 h | Pending requests older than `config.reminder_days[n]` days with `reminders_sent = n`: `send_request_reminder(id, n)` |
 | `resume-paused` | 24 h | `paused_until <= now`: `resume_mentor(id)` |
@@ -1065,14 +1079,24 @@ Jobs select ids and call the functions above; they hold no business rules of the
 
 ### 5.1 Sign-in
 
-- **Magic link** by email is the default. `POST /api/auth/magic-link { email }` always answers `202 {}` (so the endpoint cannot be used to check whether an address has an account), creates an `auth_tokens` row with the `sha256` of 32 random bytes and a 15-minute expiry, and enqueues the `magic-link` email through `enqueue_email`. The link opens `GET /api/auth/callback?token=`, which does not consume anything: it renders a minimal page with one button, "Continue to MEST Network", whose form posts the token. That keeps mail scanners that prefetch links from using up the token. `POST /api/auth/callback` consumes the token once (refusing used or expired ones), creates the `users` row with `email_verified_at` set and a `profiles` row with `kind` null when the address is new, creates a session, and redirects to `/network/onboarding` when `kind` is null, `/network/scheduled-for-deletion` when a deletion is open, else `/network/me`. Failures redirect to `/network/signin?error=link`.
-- **Google OAuth** is the alternative, through the `arctic` library: `GET /api/auth/google` stores state and a PKCE verifier in a 10-minute cookie and redirects; `GET /api/auth/google/callback` validates the state, exchanges the code, requires Google's `email_verified`, links to the existing `users` row with that email or creates one, then follows the magic-link callback's session logic. The routes answer 404 when `GOOGLE_CLIENT_ID` is unset, and the sign-in screen shows the button only when `GET /api/config/public` says `googleEnabled`.
-- **Email verification** is inherent to both methods: the user proved control of the address, so `email_verified_at` is set when the row is created. `is_member()` checks it.
-- **No passwords.** There is no password column and no password route.
-- **Rate limits** on magic-link sends: `config.magic_links_per_hour` per address and per IP, counted from `auth_tokens`; over the limit answers `429 { code: 'rate_limited' }`. `TRUST_PROXY` decides whether `X-Forwarded-For` is read for the IP (true on Railway, false locally). This satisfies ACC-8.
-- **Sessions** are rows in `sessions`, keyed by the `sha256` of the cookie value, so a database read never yields a usable cookie. The cookie `mest_session` is `httpOnly`, `Secure` outside development, `SameSite=Lax`, 30 days, and is rotated on every callback. `POST /api/auth/signout` deletes the row and clears the cookie. Every non-GET request must carry an `Origin` header matching `APP_ORIGIN`.
-- **The auth module runs inside `withSystem`** for token consumption, session lookup, user creation and rate-limit counts, because no `app.user_id` exists yet at those points. It is the one pre-identity exception to the rule in section 3.
-- **Test-only routes** `POST /api/auth/dev-login { email }` and `GET /api/auth/dev-last-link?email=` exist only when `NODE_ENV = 'test'` (the raw link is kept in process memory per address, since the database stores hashes) and answer 404 otherwise.
+Every account (students, professionals and administrators) signs in with an email address and a password. The emailed link proves the address and sets the password; it never signs anyone in by itself. Magic-link sign-in was retired in 0024 at the owner's request (05, open questions).
+
+- **Joining.** `POST /api/auth/register { email }` always answers `202 {}`. For an address with no account, or an account with no password yet, it enqueues `verify-email`; for an account that already has a password it enqueues `password-reset` instead, so the owner can still get in and the answer says nothing about the account. Either email carries one link, `${APP_ORIGIN}/network/set-password?token=`.
+- **Forgot password.** `POST /api/auth/forgot { email }` always answers `202 {}`. When an account uses the address it enqueues `password-reset` with the same kind of link; otherwise nothing is sent, but a token row born used is stored, so the rate limit and so the answer are the same either way. An account from before passwords (or a Google-only one) uses "Forgot your password?" the first time.
+- **Tokens** live in `auth_tokens` with purpose `set-password`: the `sha256` of 32 random bytes, 60 minutes, single use. Both emails are account emails (always sent) and their outbox payload is emptied once sent.
+- **Setting the password.** The link opens `/network/set-password`, which reads the token, removes it from the address bar with `history.replaceState` and sets `<meta name="referrer" content="no-referrer">`. `POST /api/auth/password { token, password }` checks the token without using it (so a password that is the address itself can be refused while the link still works, and a bogus token costs no hashing), hashes the password, then uses the token once (an `UPDATE ... RETURNING` guard). It creates the `users` row with `email_verified_at` set and a `profiles` row with `kind` null when the address is new, stores the hash, deletes every session the account had and every other open link for the address, clears the address's failed sign-ins, and starts a session. It answers `{ redirect }`: `/network/scheduled-for-deletion` while a deletion is open, `/network/onboarding` while `kind` is null (or `/network/admin` for an administrator with no profile), else `/network/me`. A bad, used or expired token answers `400 { code: 'link_invalid' }`.
+- **Password rule** (NIST SP 800-63B): 10 to 200 characters, not equal to the account's address, no composition rules (`passwordLimits` in `shared/limits.ts`, `newPasswordSchema` in `shared/schemas/auth.ts`).
+- **Hashing.** `node:crypto` scrypt with a random 16-byte salt, a 64-byte key, N = 2^15, r = 8, p = 1 (`maxmem` raised to 64 MiB), stored as `scrypt$32768$8$1$<salt>$<hash>` so the cost can rise later, compared with `timingSafeEqual`. Passwords are NFKC-normalized first. An unknown address or an account with no password still runs scrypt against a dummy hash, so timing does not reveal which addresses exist.
+- **Signing in.** `POST /api/auth/login { email, password }` answers `{ redirect }` with the session cookie, and updates `last_sign_in_at`. Every failure (no such address, no password set, a wrong password) answers the same `401 { code: 'bad_credentials' }`.
+- **Google OAuth** is the alternative, through the `arctic` library: `GET /api/auth/google` stores state and a PKCE verifier in a 10-minute cookie and redirects; `GET /api/auth/google/callback` validates the state, exchanges the code, requires Google's `email_verified`, links to the existing `users` row with that email or creates one, then starts a session the same way. The routes answer 404 when `GOOGLE_CLIENT_ID` is unset, and the sign-in screen shows the button only when `GET /api/config/public` says `googleEnabled`.
+- **Old links.** `GET /api/auth/callback` (the retired magic link) redirects to `/network/signin?error=link`, which explains that sign-in now uses a password.
+- **ADMIN_EMAILS** is applied in `startSession`, which every path above ends in, so a listed address is granted the administrator role when it first sets its password and lands on `/network/admin`.
+- **Email verification** is inherent to every method: setting a password needs the emailed link, and Google reports its own verification, so `email_verified_at` is set when the row is created. `is_member()` checks it.
+- **Rate limits.** Links: `config.magic_links_per_hour` per address and per IP, counted from `auth_tokens` (joining and forgot password share it). Passwords: `config.sign_in_failures_per_hour` per address and per IP, counted from `sign_in_attempts` and checked before the password is, so a locked-out guess costs nothing; setting a new password clears the address's count. Over either limit answers `429 { code: 'rate_limited' }`. `TRUST_PROXY` decides whether `X-Forwarded-For` is read for the IP (true on Railway, false locally). This satisfies ACC-8.
+- **Sessions** are rows in `sessions`, keyed by the `sha256` of the cookie value, so a database read never yields a usable cookie. The cookie `mest_session` is `httpOnly`, `Secure` outside development, `SameSite=Lax`, 30 days, and is replaced at every sign-in. Setting a password ends every session the account had. `POST /api/auth/signout` deletes the row and clears the cookie. Every non-GET request must carry an `Origin` header matching `APP_ORIGIN`.
+- **The auth module runs inside `withSystem`** for token checks, password checks, session lookup, user creation and rate-limit counts, because no `app.user_id` exists yet at those points. It is the one pre-identity exception to the rule in section 3. Scrypt runs outside any transaction.
+- **Deletion.** When the sweep sets `users.email` to null, the `users_forget_password` trigger clears `password_hash` and `password_set_at` and deletes the address's `sign_in_attempts`; `execute_account_deletion` already deletes its `auth_tokens`.
+- **Test-only routes** `POST /api/auth/dev-login { email }` and `GET /api/auth/dev-last-link?email=` (the last set-password link sent to the address, kept in process memory since the database stores hashes) exist only when `NODE_ENV = 'test'` and answer 404 otherwise.
 
 ### 5.2 Role resolution
 
@@ -1185,7 +1209,7 @@ A single reference for the question that matters most. "Masked" means the row is
 - **Column-level masking** is done with views (`directory_entries`, `admin_requests`) rather than column grants, so the policy is readable in one place and testable.
 - **Input validation twice.** zod on the client for immediate feedback and in the API as the first gate; `CHECK` constraints and function argument validation in the database as the real gate. All three read the same numbers from `shared/limits.ts`.
 - **URL fields are validated** against an allowlist of hosts where that is meaningful (`linkedin.com` and `www.linkedin.com` for LinkedIn, `https` for the website and booking link) and are rendered with `rel="noopener nofollow"`.
-- **Rate limits** on request creation (REQ-10), reports, magic links and tag proposals are enforced in SQL by counting the caller's rows in the last 24 hours (or hour, for links); the limits are `config` rows, not constants.
+- **Rate limits** on request creation (REQ-10), reports and tag proposals are enforced in SQL by counting the caller's rows in the last 24 hours; emailed links and failed password sign-ins are counted by the auth module over the last hour; the limits are `config` rows, not constants.
 - **Abuse controls from the requirements**: expiry with reminders, the pending cap, one open request per pair, mentor `max_active`, pause, the report flow, moderation actions (`hide_profile`, `suspend_requests`, `remove_account`), `platform_paused`, and the audit log.
 - **Members under 18.** The board decided (A4 in the open questions) that the platform is open to high school students with no special rules and no age gate. `high-school` stays an audience value. The accept sheet carries the A5 line, "Meet in public places; MEST does not supervise meetings", for every relationship.
 - **Search engines.** Only `public`, approved directory entries get indexable metadata. The server injects `<title>`, `description`, canonical and Open Graph tags into `index.html` for `/network/directory/:id`; every other `/network/*` page, `members` and `hidden` profiles, pending profiles and unknown ids get the default tags with `robots: noindex`.
@@ -1200,8 +1224,8 @@ A single reference for the question that matters most. "Masked" means the row is
 
 | Integration | Purpose | Failure behaviour |
 | --- | --- | --- |
-| Resend | Every outbound email: magic links and notifications, sent by the `send-emails` job from `email_outbox` with SPF, DKIM and DMARC set up on MEST's sending domain | The `notifications` row exists regardless; the outbox row records `attempts` and `last_error` and the job retries up to 3 times. The in-app list is the fallback. Without an API key (local development) the job logs the email text instead of sending |
-| Google OAuth (through `arctic`) | Alternative sign-in | Magic link still works; the Google button is hidden when no client id is configured |
+| Resend | Every outbound email: set-password links and notifications, sent by the `send-emails` job from `email_outbox` with SPF, DKIM and DMARC set up on MEST's sending domain | The `notifications` row exists regardless; the outbox row records `attempts` and `last_error` and the job retries up to 3 times. The in-app list is the fallback. Without an API key (local development) the job logs the email text instead of sending |
+| Google OAuth (through `arctic`) | Alternative sign-in | Email and password still work; the Google button is hidden when no client id is configured |
 | Railway Postgres | The database | The service's health check fails and Railway restarts it; no data path exists outside Postgres |
 | Booking links (Calendly, Cal.com) | A mentor's own scheduling page | Stored as a URL; the platform never calls these services |
 | LinkedIn | Contact method, optional soft verification | A URL only; no API use |
@@ -1243,7 +1267,7 @@ There is no payment provider, no analytics vendor and no messaging service.
 
 **Maintainability for volunteers:**
 
-- Everything is in the repository: migrations, policies, functions, email templates, seed data, the Dockerfile and the CI workflow. A new volunteer runs `npm ci`, `docker compose up -d`, `npm run migrate`, `npm run seed` and `npm run dev:all` and has a working local stack with the fictional data from `server/seed/`; magic links print in the server log.
+- Everything is in the repository: migrations, policies, functions, email templates, seed data, the Dockerfile and the CI workflow. A new volunteer runs `npm ci`, `docker compose up -d`, `npm run migrate`, `npm run seed` and `npm run dev:all` and has a working local stack with the fictional data from `server/seed/`; set-password links print in the server log.
 - Vocabularies are tables with an admin screen, so a board member can add a discipline without a developer.
 - Policy and function tests run in CI on every change against a real Postgres. A failing privacy test blocks the deploy.
 - One small `config` table holds the tunable numbers (request expiry days, reminder days, pending cap, default `max_active`, daily rate limits, retention months, the pause switch) so a change is a row update from the admin settings screen, recorded in the audit log.
@@ -1258,7 +1282,7 @@ There is no payment provider, no analytics vendor and no messaging service.
 
 | Environment | Service | Database | Data |
 | --- | --- | --- | --- |
-| Local | `npm run dev:all` (Vite on 5173 proxying `/api` to the server on 8787; `tsx watch`) | `docker compose up -d` (Postgres 16 on 54329 with `mest` and `mest_test`) | `npm run seed` (`server/seed/`); magic links print in the server log |
+| Local | `npm run dev:all` (Vite on 5173 proxying `/api` to the server on 8787; `tsx watch`) | `docker compose up -d` (Postgres 16 on 54329 with `mest` and `mest_test`) | `npm run seed` (`server/seed/`); set-password links print in the server log |
 | CI (GitHub Actions) | `npm run typecheck`, `npm run test:server`, `npm run build`, `npm run build -w server`, `docker build .` | A Postgres service container | Test databases created per run |
 | Production (Railway) | One service built from the `Dockerfile`; `railway.json` sets the health check to `/api/health` | The Railway Postgres plugin, `DATABASE_URL` injected | Real members |
 
