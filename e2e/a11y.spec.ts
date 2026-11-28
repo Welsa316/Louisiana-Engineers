@@ -1,6 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "@playwright/test";
-import { SCREENS, openScreen, screenLabel, screensFor, signInAs, type Viewer } from "./route-matrix";
+import { SCREENS, groupTimeout, openScreen, screenLabel, screensFor, signInAs, type Viewer } from "./route-matrix";
 
 /**
  * axe on every screen of the network app (Tasks 28 and 39), at 375 and 1280 (the
@@ -13,10 +13,12 @@ const TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"];
 
 for (const viewer of Object.keys(SCREENS) as Viewer[]) {
   test(`no serious or critical axe violations for the ${viewer}`, async ({ page, baseURL }, testInfo) => {
+    const screens = screensFor(viewer, testInfo.project.name);
+    test.setTimeout(groupTimeout(screens));
     const cleanUp = await signInAs(page, viewer, baseURL ?? "", testInfo.project.name);
     try {
       const found: string[] = [];
-      for (const screen of screensFor(viewer, testInfo.project.name)) {
+      for (const screen of screens) {
         await openScreen(page, screen);
         const results = await new AxeBuilder({ page }).withTags(TAGS).analyze();
         for (const v of results.violations) {

@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { SCREENS, openScreen, screenLabel, screensFor, signInAs, type Viewer } from "./route-matrix";
+import { SCREENS, groupTimeout, openScreen, screenLabel, screensFor, signInAs, type Viewer } from "./route-matrix";
 
 /**
  * No screen scrolls sideways or has an element running past the right edge
@@ -11,10 +11,12 @@ import { SCREENS, openScreen, screenLabel, screensFor, signInAs, type Viewer } f
 
 for (const viewer of Object.keys(SCREENS) as Viewer[]) {
   test(`nothing runs past the viewport for the ${viewer}`, async ({ page, baseURL }, testInfo) => {
+    const screens = screensFor(viewer, testInfo.project.name);
+    test.setTimeout(groupTimeout(screens));
     const cleanUp = await signInAs(page, viewer, baseURL ?? "", testInfo.project.name);
     try {
       const found: string[] = [];
-      for (const screen of screensFor(viewer, testInfo.project.name)) {
+      for (const screen of screens) {
         await openScreen(page, screen);
         const result = await page.evaluate(() => {
           const width = document.documentElement.clientWidth;

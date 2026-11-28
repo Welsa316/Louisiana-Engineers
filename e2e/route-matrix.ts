@@ -443,6 +443,16 @@ export function screensFor(viewer: Viewer, projectName: string): Screen[] {
   return SCREENS[viewer].filter((screen) => !screen.only || (screen.only === "phone") === phone);
 }
 
+/**
+ * The time limit for one viewer's pass. Each group opens all of its screens
+ * in one test, and the larger groups (about 20 screens) take 25 seconds on a
+ * laptop, so the default 30 seconds runs out on a slower CI runner. Allow a
+ * fixed amount for signing in plus a few seconds per screen.
+ */
+export function groupTimeout(screens: Screen[]): number {
+  return 20_000 + screens.length * 4_000;
+}
+
 /** A label for a screen in a failure list. */
 export function screenLabel(screen: Screen): string {
   return screen.press ? `${screen.path} [${String(screen.press)}]` : screen.path;
