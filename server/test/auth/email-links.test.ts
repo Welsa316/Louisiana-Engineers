@@ -122,7 +122,7 @@ describe("join and forgot password", () => {
     expect((await outbox()).map((m) => m.template)).toEqual(["password-reset", "verify-email"]);
   });
 
-  it("forgot_sends_password_reset_only_to_an_existing_account", async () => {
+  it("forgot_sends_a_reset_to_accounts_and_a_join_link_to_new_addresses", async () => {
     await memberWithPassword("has-password@example.test");
     await makePerson(db.pool, { email: "no-password@example.test" });
 
@@ -133,11 +133,17 @@ describe("join and forgot password", () => {
     expect(mail.map((m) => [m.to_email, m.template])).toEqual([
       ["has-password@example.test", "password-reset"],
       ["no-password@example.test", "password-reset"],
+      ["nobody@example.test", "verify-email"],
     ]);
-    // The unknown address got no link and no account.
-    const missing = await app.request("/api/auth/dev-last-link?email=nobody@example.test");
-    expect(missing.status).toBe(404);
+    // Someone who never joined still gets in from "Forgot your password?":
+    // the link confirms the address, and setting a password creates the
+    // account, as Join would. The mail goes only to the address itself.
     expect((await db.pool.query("SELECT 1 FROM users WHERE email = 'nobody@example.test'")).rowCount).toBe(0);
+    const token = tokenOf(await lastLink(app, "nobody@example.test"));
+    const set = await setPassword(app, token, "a first password here");
+    expect(set.status).toBe(200);
+    expect(await set.json()).toEqual({ redirect: "/network/onboarding" });
+    expect((await db.pool.query("SELECT 1 FROM users WHERE email = 'nobody@example.test'")).rowCount).toBe(1);
   });
 
   it("register_and_forgot_never_reveal_whether_an_account_exists", async () => {
@@ -494,6 +500,6 @@ describe("test-only routes", () => {
     expect(devLogin.status).toBe(200);
     expect(((await devLogin.json()) as { redirect: string }).redirect).toBe("/network/onboarding");
     expect(devLogin.headers.get("set-cookie")).toContain("mest_session=");
-    expect((await app.request("/api/auth/dev-last-link?email=nobody@example.test")).status).toBe(404);
+    expect((await app.request("/api/auth/dev-last-link?email=never-asked@example.test")).status).toBe(404);
   });
 });

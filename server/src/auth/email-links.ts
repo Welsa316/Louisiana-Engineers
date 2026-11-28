@@ -27,8 +27,8 @@ export interface LinkRequest {
   appOrigin: string;
 }
 
-/** `link` is null when nothing was sent (forgot, for an address with no account). */
-export type LinkRequestResult = { ok: true; link: string | null } | { ok: false; reason: "rate_limited" };
+/** The link that was emailed. */
+export type LinkRequestResult = { ok: true; link: string } | { ok: false; reason: "rate_limited" };
 
 /**
  * The set-password page with the token in the fragment, which browsers never
@@ -50,9 +50,11 @@ export function setPasswordLink(appOrigin: string, token: string): string {
  * - register, the account already has a password: `password-reset`, so the
  *   owner can still get in, and nothing says the account exists;
  * - forgot, an account exists: `password-reset`;
- * - forgot, no account: nothing is sent, but a token row born used is
- *   stored anyway, so the limit (and so the answer) is the same as for an
- *   address that has one.
+ * - forgot, no account: `verify-email`, exactly as joining would, so an
+ *   address that never finished joining (an ADMIN_EMAILS administrator, a
+ *   member from before passwords) can still get in from "Forgot your
+ *   password?". The answer is the same either way, and the mail goes only
+ *   to the address itself.
  *
  * The link is returned so test mode can keep it; callers must never send it to the client.
  */
@@ -87,15 +89,14 @@ export async function requestSetPasswordLink(input: LinkRequest): Promise<LinkRe
       [input.email],
     );
     const template =
-      input.kind === "register" ? (account?.has_password ? "password-reset" : "verify-email") : account ? "password-reset" : null;
+      input.kind === "register" ? (account?.has_password ? "password-reset" : "verify-email") : account ? "password-reset" : "verify-email";
 
     const token = newSecret();
     await db.query(
-      `INSERT INTO auth_tokens (email, token_hash, purpose, expires_at, ip, used_at)
-       VALUES ($1, $2, $3, now() + make_interval(mins => $4), $5::inet, CASE WHEN $6 THEN NULL ELSE now() END)`,
-      [input.email, sha256Hex(token), SET_PASSWORD_PURPOSE, SET_PASSWORD_LINK_MINUTES, input.ip, template !== null],
+      `INSERT INTO auth_tokens (email, token_hash, purpose, expires_at, ip)
+       VALUES ($1, $2, $3, now() + make_interval(mins => $4), $5::inet)`,
+      [input.email, sha256Hex(token), SET_PASSWORD_PURPOSE, SET_PASSWORD_LINK_MINUTES, input.ip],
     );
-    if (!template) return { ok: true, link: null } as const;
     const link = setPasswordLink(input.appOrigin, token);
     await db.query("SELECT enqueue_email($1, $2, $3::jsonb)", [input.email, template, JSON.stringify({ link })]);
     return { ok: true, link } as const;

@@ -102,6 +102,8 @@ async function deliverRow(db: Db, row: OutboxRow, mailer: Mailer): Promise<Outco
     await mailer.send({ to: row.to_email, ...rendered });
   } catch (error) {
     const attempts = row.attempts + 1;
+    // The address stays out of the log; the row id finds it in the database.
+    console.error(`[email] ${row.template} (outbox ${row.id}) failed, attempt ${attempts}: ${errorMessage(error)}`);
     await db.query("UPDATE email_outbox SET attempts = $2, last_error = $3 WHERE id = $1", [
       row.id,
       attempts,

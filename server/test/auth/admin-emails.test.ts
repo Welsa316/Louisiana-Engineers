@@ -61,6 +61,13 @@ describe("ADMIN_EMAILS", () => {
     expect(await again.json()).toEqual({ redirect: "/network/admin" });
   });
 
+  it("listed_address_with_no_account_gets_in_through_forgot_password", async () => {
+    const app = testApp(new Hono().route("/auth", createAuthRoutes({ trustProxy: true })));
+    const set = await setPasswordByEmail(app, "first-admin@example.test", "the first admin password", { via: "forgot" });
+    expect(set.status).toBe(200);
+    expect(await set.json()).toEqual({ redirect: "/network/admin" });
+  });
+
   it("unlisted_address_is_an_ordinary_new_member", async () => {
     const signIn = await withSystem((tx) => signInEmail(tx, "someone@example.test"));
     expect(await isAdmin(signIn.userId)).toBe(false);
