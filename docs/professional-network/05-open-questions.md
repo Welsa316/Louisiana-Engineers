@@ -2,7 +2,7 @@
 
 This document lists the product and technical choices for the member platform of Muslim Engineers in Science & Tech (MEST), what has been decided, and what is still open. Each question states why it matters, the options, the recommended default, who decides, and its status. Where a default is in use without a board decision, the implementer builds the default so that the plan in [06-build-plan-phase-1.md](06-build-plan-phase-1.md) is not blocked; every default is changeable later, and most are a row in the `config` table described in [02-technical-architecture.md](02-technical-architecture.md).
 
-Decisions made before these documents were written (passwordless sign-in, approval queue for professionals, platform-mediated requests with handoff on accept, 14-day expiry, 3 pending requests, default maximum of 3 active mentees, 14-day deletion grace) are recorded in [01-product-requirements.md](01-product-requirements.md) and [02-technical-architecture.md](02-technical-architecture.md) and are not reopened here. The hosting decision (Supabase in the first draft) was reopened and is settled below.
+Decisions made before these documents were written (passwordless sign-in, since replaced by passwords on 2026-11-28 below; approval queue for professionals, platform-mediated requests with handoff on accept, 14-day expiry, 3 pending requests, default maximum of 3 active mentees, 14-day deletion grace) are recorded in [01-product-requirements.md](01-product-requirements.md) and [02-technical-architecture.md](02-technical-architecture.md) and are not reopened here. The hosting decision (Supabase in the first draft) was reopened and is settled below.
 
 People named as examples come from the development seed (`server/seed/`), first written for the planning prototype, and are fictional.
 
@@ -22,6 +22,12 @@ Taken by the organizer in the build-planning round, ahead of the first implement
 | Indexing (A6) | Public profiles are indexable: the server injects title, description and Open Graph tags into `index.html` for `/network/directory/:id`; everything else is `noindex` |
 | Name (A14) | The landing header link says "Directory"; app titles say "MEST Network" |
 | Phase gates | The build stops after each of Phases 1A, 1B, 1C and 1D for the organizer's review |
+
+## Decision recorded 2026-11-28
+
+| Question | Decision |
+| --- | --- |
+| Sign-in | At the owner's request, passwords replaced magic-link sign-in. Everyone (students, professionals and administrators) signs in with an email address and a password, after verifying the address: the emailed link opens a page to set the password, and Forgot your password? uses the same link and page. This supersedes the "passwordless accounts, no passwords stored" constraint (ACC-1 in 01, and the roadmap). Passwords are stored only as scrypt hashes (02 section 5.1); Google sign-in stays optional |
 
 ## Using the default until the board decides
 
@@ -279,9 +285,9 @@ These do not change what members experience in a way the board needs to weigh. E
 
 ### T12. Rate limiting implementation
 
-**Why it matters.** Limits on request creation, reports, tag proposals and magic links must be hard to bypass.
+**Why it matters.** Limits on request creation, reports, tag proposals, emailed links and password guesses must be hard to bypass.
 
-**Decision.** Counting the caller's rows in the last 24 hours inside the SQL function, with limits read from `config`. Magic links are counted per address and per IP from `auth_tokens` over the last hour, with `TRUST_PROXY` deciding whether the forwarded address is trusted.
+**Decision.** Counting the caller's rows in the last 24 hours inside the SQL function, with limits read from `config`. Emailed links are counted per address and per IP from `auth_tokens` over the last hour, and failed password sign-ins from `sign_in_attempts` the same way (2026-11-28), with `TRUST_PROXY` deciding whether the forwarded address is trusted.
 
 ### T13. Where the platform code lives in the repository
 

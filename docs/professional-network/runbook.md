@@ -2,7 +2,7 @@
 
 How to set up, run and recover the MEST Network in production. It is written for the volunteer who operates the service, not for a developer changing the code; the architecture behind each step is in [02-technical-architecture.md](02-technical-architecture.md), and the local development setup is in the repository [README](../../README.md).
 
-The service is one Railway service built from the repository's `Dockerfile`, plus the Railway Postgres plugin. The same process serves the landing page at `/`, the network app under `/network`, the API under `/api`, and runs the background jobs. It sends email through Resend and offers Google sign-in as an alternative to email links.
+The service is one Railway service built from the repository's `Dockerfile`, plus the Railway Postgres plugin. The same process serves the landing page at `/`, the network app under `/network`, the API under `/api`, and runs the background jobs. It sends email through Resend. Members sign in with their email address and a password; Google sign-in is an optional alternative.
 
 Contents:
 
@@ -95,9 +95,9 @@ Set these on the app service (not the Postgres service). `.env.example` lists th
 | `SESSION_SECRET` | 32 or more random characters: `openssl rand -hex 32` (see section 3.6 for what it does today) |
 | `EMAIL_FROM` | The sender, on the domain verified in Resend, for example `MEST Network <network@example.org>` |
 | `RESEND_API_KEY` | From section 2.6. Without it, production records every email as failed instead of sending |
-| `ADMIN_EMAILS` | Optional. Addresses made administrators the first time they sign in, comma separated (section 2.8) |
+| `ADMIN_EMAILS` | Optional. Addresses made administrators the first time they set a password and sign in, comma separated (section 2.8) |
 | `EMAIL_REPLY_TO` | Where replies to the network's emails go, for example `admin@mestnola.com` forwarded to the organizers' inbox (section 2.6). Optional; without it replies go to `EMAIL_FROM`, which has no inbox |
-| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | From section 2.7. Leave both unset to hide the Google button; email links still work |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | From section 2.7. Leave both unset to hide the Google button; email and password sign-in still works |
 | `NODE_ENV` | `production` (the image sets it; leave it) |
 | `PORT` | Leave unset; Railway provides it |
 | `JOBS_ENABLED` | `true`. Without it no email is sent and no request ever expires |
@@ -121,13 +121,13 @@ For a custom domain, add it in the service's Networking settings and create the 
 
 ### 2.5 Confirm how many proxies sit in front of the service
 
-Sign-in links are limited per address and per network address (`magic_links_per_hour`, 5 by default). The service learns a visitor's network address from the `X-Forwarded-For` header, and it must read the entry Railway's edge added, not one a visitor typed. Until this is right, either every visitor shares one address (and five sign-ins an hour lock everyone out) or a visitor can choose their own address and dodge the limit.
+Emailed links (joining and Forgot your password?) are limited per address and per network address (`magic_links_per_hour`, 5 by default), and so are wrong passwords (`sign_in_failures_per_hour`, 10 by default). The service learns a visitor's network address from the `X-Forwarded-For` header, and it must read the entry Railway's edge added, not one a visitor typed. Until this is right, either every visitor shares one address (and five link requests or ten mistyped passwords an hour lock everyone out) or a visitor can choose their own address and dodge the limits.
 
 1. With `TRUST_PROXY=true` and `TRUST_PROXY_HOPS=1` deployed, find your own public address (`curl -s https://api.ipify.org`).
-2. Request a sign-in link for an address you control, adding a fake leading entry to the header:
+2. Ask for a password reset link for an address you control, adding a fake leading entry to the header:
 
    ```sh
-   curl -s -X POST https://<APP_ORIGIN host>/api/auth/magic-link \
+   curl -s -X POST https://<APP_ORIGIN host>/api/auth/forgot \
      -H "Origin: <APP_ORIGIN>" -H "Content-Type: application/json" \
      -H "X-Forwarded-For: 203.0.113.7" \
      -d '{"email":"<an address you control>"}'
@@ -152,7 +152,7 @@ Repeat this check after any change Railway announces to its networking.
 2. Add the DNS records Resend shows for it, copied exactly: an MX record and an SPF TXT record on the sending subdomain, and a DKIM TXT record. Wait until Resend shows the domain as verified.
 3. Add a DMARC record if the domain has none: a TXT record at `_dmarc` with `v=DMARC1; p=none; rua=mailto:<a MEST address that receives reports>`. Tighten `p=none` to `quarantine` once a few weeks of reports show only Resend sending for the domain.
 4. Create an API key with sending access limited to that domain, and set it as `RESEND_API_KEY`.
-5. Request a sign-in link for your own address on the live site and confirm it arrives and is not marked as spam.
+5. On the live site, choose Join the network with your own address (or Forgot your password? if you already have an account) and confirm the email arrives and is not marked as spam.
 
 **Receiving mail without a mailbox.** `EMAIL_FROM` (for example `network@mestnola.com`) is send-only: nothing reads it. The public contact address (`contact.email` in `src/content/site.ts`, for example `admin@mestnola.com`) needs no mailbox either. Forward it to the organizers' existing inbox with the DNS provider's free email forwarding (Cloudflare Email Routing, or the registrar's own forwarding), and optionally add a catch-all rule so a reply sent to `EMAIL_FROM` is forwarded too. Set `EMAIL_REPLY_TO` to the contact address so replies reach that inbox. Resend's records sit on the sending subdomain and DKIM, so they do not clash with the forwarding service's MX records on the domain itself. Send a test message to the contact address from another account and confirm it arrives.
 
@@ -170,11 +170,11 @@ If `APP_ORIGIN` changes, update both entries in the Google client, or Google ref
 
 Administrators are granted from the admin screen by another administrator. There are two ways to make the first ones.
 
-**The simple way: `ADMIN_EMAILS`.** In the app service's Variables, set `ADMIN_EMAILS` to the addresses, separated by commas (for example `admin@mestnola.com,second@example.org`), and redeploy. Each listed address becomes an administrator for every region the first time it signs in, and lands on Administration with no member profile to fill in; it can join the network as a member later from the Join the network link. A role revoked later is not granted again, so the list can stay set. Sign-in itself needs email sending working first (`RESEND_API_KEY`, section 2.6) and the request login (section 2.2).
+**The simple way: `ADMIN_EMAILS`.** In the app service's Variables, set `ADMIN_EMAILS` to the addresses, separated by commas (for example `admin@mestnola.com,second@example.org`), and redeploy. Each listed address becomes an administrator for every region the first time it sets its password (Join the network, or Forgot your password? for an account from before passwords, then the emailed link) and at every sign-in after that while it has never held the role, and lands on Administration with no member profile to fill in; it can join the network as a member later from the Join the network link. A role revoked later is not granted again, so the list can stay set. Sign-in itself needs email sending working first (`RESEND_API_KEY`, section 2.6) and the request login (section 2.2).
 
 **From the command line**, which also recovers when no administrator can sign in:
 
-1. Each future administrator signs in once on the live site (email link or Google), so their account exists.
+1. Each future administrator signs in once on the live site (Join the network and set a password, or Google), so their account exists.
 2. Grant each one, typing the address they signed in with at the prompt (so the shell passes it through unchanged, quote marks included):
 
    ```sh
@@ -283,7 +283,7 @@ An administrator's account cannot be deleted while that would leave fewer than t
 
 **`SESSION_SECRET`.** The service requires it at start, but nothing in Phase 1 signs or encrypts with it: sessions are random values stored only as hashes. Rotating it means setting a new value (`openssl rand -hex 32`) and redeploying; it signs nobody out. Rotate it when a holder steps down, so it is ready if a later release starts using it.
 
-**Signing everyone out** (for example after a suspected session leak) is done by removing the session rows; every member signs in again with a fresh link:
+**Signing everyone out** (for example after a suspected session leak) is done by removing the session rows; every member signs in again with their password:
 
 ```sh
 psql "$PROD_DB_URL" -c "DELETE FROM sessions"
@@ -374,6 +374,30 @@ Members turn it on in Settings, Notifications (**Weekly digest**); it is off for
 
 A digest carries names and titles only, never contact details, organizations or request text, and names up to 10 people per list with the rest counted. A first digest looks back one week. A member with nothing new gets nothing, and their week does not restart.
 
+### 3.12 Passwords and getting back in
+
+Everyone signs in with an email address and a password. The emailed link only confirms the address and sets a password; it never signs anyone in by itself.
+
+**A member who forgot their password** chooses **Forgot your password?** on the sign-in screen and enters their address. If an account uses it, a "Reset your MEST Network password" email arrives with a **Choose a new password** button. The link works once, for 60 minutes. Choosing a new password signs them in on that device and signs them out everywhere else. An administrator cannot see, set or reset anyone's password; point a member who writes in to Forgot your password?.
+
+**Accounts from before passwords** (and accounts that only ever used Google) have no password. The first time, the member uses **Forgot your password?** (or Join the network with the same address, which sends the same kind of link); after that they sign in with the password they chose. Nothing is lost: it is the same account.
+
+**The answers never reveal an account.** Join the network and Forgot your password? always say the email is on its way, and a wrong password, an address with no account and an account with no password all show the same "That email and password do not match." Do not confirm to anyone by email whether an address has an account.
+
+**Limits** (Administration, Settings):
+
+- `magic_links_per_hour` (5 by default, 1 to 20; shown as "Email links per hour"): link requests per address and per network address in an hour, joining and forgot password together.
+- `sign_in_failures_per_hour` (10 by default, 3 to 50; shown as "Wrong passwords per hour"): failed password sign-ins per address and per network address in an hour. Past it, sign-in for that address (or from that network) waits until the oldest failure is an hour old. Setting a new password from the emailed link clears the count for that address, so a member locked out by someone guessing still gets in with Forgot your password?.
+
+To see whether an address is being guessed at, with the address typed at a prompt:
+
+```sh
+read -r -p "Address: " ADDR
+psql "$PROD_DB_URL" -v addr="$ADDR" -c "SELECT count(*), max(created_at) FROM sign_in_attempts WHERE email = :'addr' AND created_at > now() - interval '1 hour'"
+```
+
+**Storage.** A password is kept only as a scrypt hash in `users.password_hash`, which no request's database role can read and which the export never includes. Deleting an account clears it.
+
 ## 4. Incidents
 
 ### 4.1 Steps
@@ -393,7 +417,10 @@ A digest carries names and titles only, never contact details, organizations or 
 | Everyone gets "too many links" | Section 2.5: the service is reading the proxy's address instead of the visitor's |
 | Google sign-in fails | The redirect URI and origin in section 2.7 match `APP_ORIGIN` exactly; the consent screen is published |
 | Requests never expire, reminders never go out | `JOBS_ENABLED` is `true`; the deploy log shows the jobs starting |
-| A sign-in link says it is invalid | Links last 15 minutes and work once; the member requests a new one |
+| A password link says it is no longer valid | Links last 60 minutes and work once, and setting a password retires every other link for that address. The member chooses Forgot your password? for a new one (section 3.12) |
+| A member says "That email and password do not match" | Section 3.12: the member uses Forgot your password?. The same message is shown for an address with no account, so an old account from before passwords also gets in that way |
+| A member says sign-in is "waiting" or "too many tries" | Ten wrong passwords in an hour for one address (or from one network) pause sign-in for up to an hour. Forgot your password? clears the count for that address (section 3.12) |
+| An old email's sign-in button lands on the sign-in screen | Expected: email links no longer sign anyone in. The screen explains it; the member signs in with a password, or uses Forgot your password? the first time |
 | A member's photo does not show | It is waiting in Administration, Photos, or was not approved (section 3.8) |
 | A calendar app stopped showing meetings | The member made a new address or turned the feed off, or the account is suspended or being deleted (section 3.9). After a new address, the member adds it to the app in place of the old one |
 | Meetings never become "held", nobody is asked "Did you meet?" | `JOBS_ENABLED` is `true`; the `complete-past-meetings` and `meeting-check-in` jobs (section 3.7) |

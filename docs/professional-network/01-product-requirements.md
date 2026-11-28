@@ -102,7 +102,7 @@ Requirements are numbered for cross-reference from the roadmap. "Must" marks the
 
 | ID | Requirement | Scope |
 | --- | --- | --- |
-| ACC-1 | Sign up and sign in with an email magic link (passwordless). MEST stores no passwords | Must |
+| ACC-1 | Sign up and sign in with an email address and a password, after verifying the address through an emailed link that opens a set-password page; a forgotten password is reset the same way. Passwords are stored only as salted hashes (changed from passwordless magic links on 2026-11-28; see 05) | Must |
 | ACC-2 | Sign in with Google as an alternative | Must |
 | ACC-3 | Email verification is required before any profile is visible to anyone, including administrators' queues | Must |
 | ACC-4 | An account has exactly one profile. The profile kind is `student` or `professional` and can be changed by the owner; changing to `professional` enters the approval queue | Must |
