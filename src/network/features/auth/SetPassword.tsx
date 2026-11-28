@@ -1,7 +1,10 @@
 /**
- * The gate the emailed link opens: `/set-password?token=...`. The token is
- * read once and taken out of the address bar (history.replaceState through
- * the router), so it does not sit in history, and the page sends no
+ * The gate the emailed link opens: `/set-password#token=...`. The token
+ * rides in the fragment, which browsers never send to a server, so it stays
+ * out of edge and access logs; links sent before that carried `?token=`,
+ * which is still read. Either way the token is read once and taken out of
+ * the address bar (history.replaceState through the router), so it does
+ * not sit in history, and the page sends no
  * Referer anywhere (the server's Referrer-Policy header, and a referrer
  * meta tag while the page is open). One new-password field; submitting
  * sets the password, which also confirms the address, and signs this
@@ -40,18 +43,23 @@ function useNoReferrer() {
   }, []);
 }
 
+/** The token from the fragment (`#token=`), or from the query of an older link. */
+export function tokenFromLocation(search: string, hash: string): string | null {
+  return new URLSearchParams(hash.replace(/^#/, "")).get("token") ?? new URLSearchParams(search).get("token");
+}
+
 export function SetPassword() {
   useMeta({ title: "Set your password" });
   useNoReferrer();
   const location = useLocation();
   const navigate = useNavigate();
   // Read once: the URL loses the token straight after.
-  const [token] = useState(() => new URLSearchParams(location.search).get("token"));
+  const [token] = useState(() => tokenFromLocation(location.search, location.hash));
   const [invalid, setInvalid] = useState(() => !token || !TOKEN_SHAPE.test(token));
 
   useEffect(() => {
-    if (new URLSearchParams(location.search).has("token")) {
-      navigate({ pathname: location.pathname, search: "", hash: location.hash }, { replace: true, state: location.state });
+    if (location.search || location.hash) {
+      navigate({ pathname: location.pathname, search: "", hash: "" }, { replace: true, state: location.state });
     }
   }, [location, navigate]);
 

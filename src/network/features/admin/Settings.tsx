@@ -44,6 +44,12 @@ const NUMBER_FIELDS: { key: NumberKey; label: string; unit: string; hint: string
     hint: "Per address and per network. After this many, sign-in waits up to an hour; resetting the password clears it for that address.",
   },
   {
+    key: "sign_in_attempts_per_hour",
+    label: "Sign-ins per hour",
+    unit: "tries",
+    hint: "Every password sign-in, right or wrong, per address and per network. A ceiling against automated use.",
+  },
+  {
     key: "retention_months",
     label: "Keep request messages for",
     unit: "months",

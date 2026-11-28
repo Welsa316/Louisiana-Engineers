@@ -30,14 +30,20 @@ export interface LinkRequest {
 /** `link` is null when nothing was sent (forgot, for an address with no account). */
 export type LinkRequestResult = { ok: true; link: string | null } | { ok: false; reason: "rate_limited" };
 
+/**
+ * The set-password page with the token in the fragment, which browsers never
+ * send to a server, so it stays out of edge and access logs. (Links sent
+ * before this carried `?token=`; the page still reads those.)
+ */
 export function setPasswordLink(appOrigin: string, token: string): string {
   const url = new URL("/network/set-password", appOrigin);
-  url.searchParams.set("token", token);
+  url.hash = new URLSearchParams({ token }).toString();
   return url.toString();
 }
 
 /**
- * Checks the hourly limits (per address and per IP, `config.magic_links_per_hour`),
+ * Checks the hourly limits (per address and per network address, where an
+ * IPv6 address counts as its /64; `config.magic_links_per_hour`),
  * then stores the token hash and queues the right email:
  *
  * - register, no account or no password yet: `verify-email`;
@@ -56,7 +62,9 @@ export async function requestSetPasswordLink(input: LinkRequest): Promise<LinkRe
     // sends cannot all read the same count and slip under either limit.
     // Always IP first, then address: one fixed order means no deadlock.
     if (input.ip) {
-      await db.query("SELECT pg_advisory_xact_lock(hashtextextended('email-link-ip:' || $1, 0))", [input.ip]);
+      await db.query("SELECT pg_advisory_xact_lock(hashtextextended('email-link-ip:' || ip_bucket($1::inet)::text, 0))", [
+        input.ip,
+      ]);
     }
     await db.query("SELECT pg_advisory_xact_lock(hashtextextended('email-link:' || lower($1), 0))", [input.email]);
 
@@ -65,11 +73,11 @@ export async function requestSetPasswordLink(input: LinkRequest): Promise<LinkRe
     );
     const counts = await db.one<{ by_email: number; by_ip: number }>(
       `SELECT count(*) FILTER (WHERE email = $1)::int AS by_email,
-              count(*) FILTER (WHERE $2::inet IS NOT NULL AND ip = $2::inet)::int AS by_ip
+              count(*) FILTER (WHERE $2::inet IS NOT NULL AND ip_bucket(ip) = ip_bucket($2::inet))::int AS by_ip
          FROM auth_tokens
         WHERE purpose = $3
           AND created_at > now() - interval '1 hour'
-          AND (email = $1 OR ($2::inet IS NOT NULL AND ip = $2::inet))`,
+          AND (email = $1 OR ($2::inet IS NOT NULL AND ip_bucket(ip) = ip_bucket($2::inet)))`,
       [input.email, input.ip, SET_PASSWORD_PURPOSE],
     );
     if (counts.by_email >= limit || counts.by_ip >= limit) return { ok: false, reason: "rate_limited" } as const;
@@ -141,13 +149,14 @@ export async function setPasswordWithToken(token: string, password: string, cont
     );
     // A new password ends every session the account had, and any other
     // link still out for the address. The failed sign-ins counted against
-    // the address are cleared too: the owner has just proved who they are.
+    // the address are cleared too (the owner has just proved who they are);
+    // successful ones still count toward the overall ceiling.
     await db.query("DELETE FROM sessions WHERE user_id = $1", [user.id]);
     await db.query(
       `UPDATE auth_tokens SET used_at = now() WHERE email = $1 AND purpose = '${SET_PASSWORD_PURPOSE}' AND used_at IS NULL`,
       [row.email],
     );
-    await db.query("DELETE FROM sign_in_attempts WHERE email = $1", [row.email]);
+    await db.query("DELETE FROM sign_in_attempts WHERE email = $1 AND NOT succeeded", [row.email]);
     return { ok: true, signIn: await startSession(db, user.id, context) } as const;
   });
 }

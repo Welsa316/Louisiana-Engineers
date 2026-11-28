@@ -248,6 +248,7 @@ export interface AdminConfig {
   daily_report_limit: number;
   magic_links_per_hour: number;
   sign_in_failures_per_hour: number;
+  sign_in_attempts_per_hour: number;
   platform_paused: boolean;
   retention_months: number;
 }
@@ -263,5 +264,6 @@ export const adminConfigKeys = [
   "daily_report_limit",
   "magic_links_per_hour",
   "sign_in_failures_per_hour",
+  "sign_in_attempts_per_hour",
   "retention_months",
 ] as const satisfies readonly ConfigKey[];

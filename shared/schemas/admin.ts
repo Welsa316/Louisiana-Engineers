@@ -95,6 +95,7 @@ export const configPatchSchema = z
     daily_report_limit: configInt("daily_report_limit"),
     magic_links_per_hour: configInt("magic_links_per_hour"),
     sign_in_failures_per_hour: configInt("sign_in_failures_per_hour"),
+    sign_in_attempts_per_hour: configInt("sign_in_attempts_per_hour"),
     platform_paused: z.boolean().optional(),
     retention_months: configInt("retention_months"),
   })

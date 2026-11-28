@@ -331,13 +331,13 @@ describe("outbox sender", () => {
       await notify(member, { category: "account", email: true });
       await withSystem((tx) =>
         tx.query("SELECT enqueue_email('link@example.test', 'verify-email', $1::jsonb)", [
-          JSON.stringify({ link: "http://127.0.0.1:8787/network/set-password?token=abc" }),
+          JSON.stringify({ link: "http://127.0.0.1:8787/network/set-password#token=abc" }),
         ]),
       );
       const result = await withSystem((tx) => sendOutboxBatch(tx, 50, createLogMailer("development")));
       expect(result).toEqual({ sent: 2, failed: 0, gaveUp: 0 });
       const printed = log.mock.calls.map((args) => args.join(" ")).join("\n");
-      expect(printed).toContain("http://127.0.0.1:8787/network/set-password?token=abc");
+      expect(printed).toContain("http://127.0.0.1:8787/network/set-password#token=abc");
       expect(printed).toContain("Open MEST Network to see it.");
 
       // A sent set-password link no longer keeps its token in the outbox.
@@ -355,7 +355,7 @@ describe("outbox sender", () => {
     try {
       await withSystem((tx) =>
         tx.query("SELECT enqueue_email('ci@example.test', 'password-reset', $1::jsonb)", [
-          JSON.stringify({ link: "http://127.0.0.1:8787/network/set-password?token=ci-token" }),
+          JSON.stringify({ link: "http://127.0.0.1:8787/network/set-password#token=ci-token" }),
         ]),
       );
       const ci = await withSystem((tx) => sendOutboxBatch(tx, 50, createLogMailer("test")));
@@ -378,7 +378,7 @@ describe("outbox sender", () => {
 
 describe("template registry", () => {
   it("renders_registered_templates_and_falls_back_to_default", () => {
-    const link = "http://127.0.0.1:8787/network/set-password?token=abc&x=1";
+    const link = "http://127.0.0.1:8787/network/set-password#token=abc&x=1";
     const verify = renderTemplate("verify-email", { link });
     expect(verify.subject).toBe("Confirm your email for MEST Network");
     expect(verify.text).toContain(`Set your password: ${link}`);
@@ -392,7 +392,7 @@ describe("template registry", () => {
     expect(reset.text).toContain("you can ignore this email");
     for (const email of [verify, reset]) expect(`${email.subject}${email.text}${email.html}`).not.toMatch(/—/);
     // A link off the app never reaches the email.
-    const offApp = renderTemplate("password-reset", { link: "https://attacker.example/network/set-password?token=abc" });
+    const offApp = renderTemplate("password-reset", { link: "https://attacker.example/network/set-password#token=abc" });
     expect(offApp.text).not.toContain("attacker.example");
     expect(offApp.text).toContain("http://127.0.0.1:8787/network/forgot-password");
 

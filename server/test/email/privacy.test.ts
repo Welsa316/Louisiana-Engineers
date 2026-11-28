@@ -45,7 +45,7 @@ type TemplateName = (typeof TEMPLATES)[number];
  * `enqueue_email` by the auth module, carrying only the set-password link.
  */
 const AUTH_TEMPLATES = ["verify-email", "password-reset"] as const;
-const SET_PASSWORD_LINK = `${APP_ORIGIN}/network/set-password?token=${"T".repeat(43)}`;
+const SET_PASSWORD_LINK = `${APP_ORIGIN}/network/set-password#token=${"T".repeat(43)}`;
 
 let db: TestDb;
 const requestId = seedRequestId("req-1009");

@@ -141,6 +141,8 @@ export const configLimits = {
   magic_links_per_hour: { default: 5, min: 1, max: 20 },
   /** Password sign-ins that did not succeed, per address and per network address. */
   sign_in_failures_per_hour: { default: 10, min: 3, max: 50 },
+  /** Password sign-ins of any outcome, per address and per network address. */
+  sign_in_attempts_per_hour: { default: 60, min: 10, max: 500 },
   platform_paused: { default: false },
   retention_months: { default: 24, min: 6, max: 60 },
 } as const;

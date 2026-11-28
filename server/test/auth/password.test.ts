@@ -2,10 +2,11 @@ import { createHash } from "node:crypto";
 import { Hono } from "hono";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { hashPassword, verifyPassword } from "../../src/auth/password";
+import { signInWithPassword } from "../../src/auth/password-login";
 import { createAuthRoutes } from "../../src/routes/auth";
 import { asSystem, asUser, createTestDb, testApp, truncateAll, type TestDb } from "../harness";
 import { makePerson } from "../policies/fixtures";
-import { login, sessionCookie, setPasswordByEmail } from "./flows";
+import { login, sessionCookie, setPasswordByEmail, waitsOnIpLock } from "./flows";
 
 /**
  * Passwords (02 section 5.1): scrypt hashing, email and password sign-in
@@ -26,6 +27,7 @@ afterAll(async () => {
 beforeEach(async () => {
   await truncateAll(db.pool);
   await db.pool.query("UPDATE config SET value = '10' WHERE key = 'sign_in_failures_per_hour'");
+  await db.pool.query("UPDATE config SET value = '60' WHERE key = 'sign_in_attempts_per_hour'");
   await db.pool.query("UPDATE config SET value = '20' WHERE key = 'magic_links_per_hour'");
 });
 
@@ -41,6 +43,17 @@ async function member(email: string, password = PASSWORD): Promise<string> {
 
 async function attempts(): Promise<number> {
   return (await db.pool.query<{ n: number }>("SELECT count(*)::int AS n FROM sign_in_attempts")).rows[0].n;
+}
+
+async function failures(): Promise<number> {
+  return (await db.pool.query<{ n: number }>("SELECT count(*)::int AS n FROM sign_in_attempts WHERE NOT succeeded")).rows[0].n;
+}
+
+/** Records `n` successful sign-ins an hour ago or less, as if they had happened. */
+async function pastSuccesses(n: number, email: (i: number) => string, ip: (i: number) => string | null): Promise<void> {
+  for (let i = 0; i < n; i += 1) {
+    await db.pool.query("INSERT INTO sign_in_attempts (email, ip, succeeded) VALUES ($1, $2::inet, true)", [email(i), ip(i)]);
+  }
 }
 
 describe("password hashing", () => {
@@ -109,8 +122,9 @@ describe("password sign-in", () => {
       [id],
     );
     expect(signedIn.rows[0].recent).toBe(true);
-    // A success leaves nothing counted against the address.
-    expect(await attempts()).toBe(0);
+    // A success counts as an attempt, never as a failure.
+    expect(await failures()).toBe(0);
+    expect(await attempts()).toBe(1);
 
     // Signing in again rotates this browser's session.
     const again = await login(app, "sumaya@example.test", PASSWORD, { cookie });
@@ -187,13 +201,92 @@ describe("password sign-in", () => {
     expect(statuses.filter((s) => s === 429)).toHaveLength(4);
   });
 
+  it("every_attempt_counts_toward_an_overall_ceiling", async () => {
+    await member("busy-hands@example.test");
+    await db.pool.query("UPDATE config SET value = '10' WHERE key = 'sign_in_attempts_per_hour'");
+    // A low failure limit, to show that successes never count as failures.
+    await db.pool.query("UPDATE config SET value = '3' WHERE key = 'sign_in_failures_per_hour'");
+
+    // Per address: one real sign-in, eight more recorded, then the tenth, all successful.
+    expect((await login(app, "busy-hands@example.test", PASSWORD, { ip: "198.51.100.1" })).status).toBe(200);
+    expect((await db.pool.query("SELECT succeeded FROM sign_in_attempts")).rows).toEqual([{ succeeded: true }]);
+    await pastSuccesses(8, () => "busy-hands@example.test", (i) => `198.51.100.${i + 10}`);
+    expect((await login(app, "busy-hands@example.test", PASSWORD, { ip: "198.51.100.2" })).status).toBe(200);
+    expect(await failures()).toBe(0);
+    const capped = await login(app, "busy-hands@example.test", PASSWORD, { ip: "198.51.100.99" });
+    expect(capped.status).toBe(429);
+    expect(capped.headers.get("set-cookie")).toBeNull();
+    // Refused before the attempt is even recorded.
+    expect(await attempts()).toBe(10);
+
+    // Per network address: ten successes from one IP, for other accounts.
+    await member("same-network@example.test");
+    await pastSuccesses(10, (i) => `other${i}@example.test`, () => "192.0.2.80");
+    expect((await login(app, "same-network@example.test", PASSWORD, { ip: "192.0.2.80" })).status).toBe(429);
+    expect((await login(app, "same-network@example.test", PASSWORD, { ip: "192.0.2.81" })).status).toBe(200);
+
+    // Successes older than an hour no longer count.
+    await db.pool.query("UPDATE sign_in_attempts SET created_at = created_at - interval '61 minutes'");
+    expect((await login(app, "busy-hands@example.test", PASSWORD, { ip: "198.51.100.99" })).status).toBe(200);
+  });
+
+  it("ipv6_addresses_in_one_64_share_the_failure_limit_and_ipv4_does_not_bucket", async () => {
+    await member("v6-member@example.test");
+    await db.pool.query("UPDATE config SET value = '3' WHERE key = 'sign_in_failures_per_hour'");
+    for (let i = 1; i <= 3; i += 1) {
+      expect((await login(app, `v6-guess${i}@example.test`, "a guess here", { ip: `2001:db8:5:6::${i}` })).status).toBe(401);
+    }
+    // Another address in the same /64 is held back; the next /64 is not.
+    expect((await login(app, "v6-member@example.test", PASSWORD, { ip: "2001:db8:5:6:abcd:ef01:2345:6789" })).status).toBe(429);
+    expect((await login(app, "v6-member@example.test", PASSWORD, { ip: "2001:db8:5:7::1" })).status).toBe(200);
+
+    // IPv4 still counts each address on its own.
+    for (let i = 1; i <= 3; i += 1) {
+      expect((await login(app, `v4-guess${i}@example.test`, "a guess here", { ip: "192.0.2.10" })).status).toBe(401);
+    }
+    expect((await login(app, "v6-member@example.test", PASSWORD, { ip: "192.0.2.10" })).status).toBe(429);
+    expect((await login(app, "v6-member@example.test", PASSWORD, { ip: "192.0.2.11" })).status).toBe(200);
+  });
+
+  it("the_sign_in_ip_lock_is_taken_on_the_64_for_ipv6", async () => {
+    await member("locking@example.test");
+    const tryIt = (ip: string) => () => login(app, "locking@example.test", PASSWORD, { ip });
+    expect(await waitsOnIpLock(db.pool, "sign-in-ip", "2001:db8:42:1::1", tryIt("2001:db8:42:1::abcd"))).toEqual({ waited: true, status: 200 });
+    expect(await waitsOnIpLock(db.pool, "sign-in-ip", "2001:db8:42:1::1", tryIt("2001:db8:42:2::1"))).toEqual({ waited: false, status: 200 });
+    expect(await waitsOnIpLock(db.pool, "sign-in-ip", "192.0.2.90", tryIt("192.0.2.91"))).toEqual({ waited: false, status: 200 });
+  });
+
+  it("a_reset_during_a_sign_in_keeps_that_sign_in_from_starting_a_session", async () => {
+    const id = await member("raced@example.test");
+    // The password is checked, then the owner resets it before the session starts.
+    const result = await signInWithPassword(
+      { email: "raced@example.test", password: PASSWORD, ip: "203.0.113.50" },
+      {},
+      {
+        afterCheck: async () => {
+          const reset = await setPasswordByEmail(app, "raced@example.test", "a different password", { via: "forgot", ip: "203.0.113.51" });
+          expect(reset.status).toBe(200);
+        },
+      },
+    );
+    expect(result).toEqual({ ok: false, reason: "bad_credentials" });
+    // Only the reset's own session exists.
+    expect((await db.pool.query("SELECT 1 FROM sessions WHERE user_id = $1", [id])).rowCount).toBe(1);
+    // The attempt was never marked a success (the reset cleared it as a failure).
+    expect((await db.pool.query("SELECT 1 FROM sign_in_attempts WHERE succeeded")).rowCount).toBe(0);
+  });
+
   it("setting_a_password_clears_the_failures_for_that_address", async () => {
     await member("locked-out@example.test");
+    expect((await login(app, "locked-out@example.test", PASSWORD, { ip: "198.51.100.40" })).status).toBe(200);
     for (let i = 0; i < 10; i += 1) await login(app, "locked-out@example.test", "wrong guess here", { ip: `198.51.100.${i + 1}` });
     expect((await login(app, "locked-out@example.test", PASSWORD, { ip: "198.51.100.50" })).status).toBe(429);
 
     const reset = await setPasswordByEmail(app, "locked-out@example.test", "my new password", { via: "forgot", ip: "198.51.100.60" });
     expect(reset.status).toBe(200);
+    // The failures went; the earlier success still counts toward the overall ceiling.
+    expect(await failures()).toBe(0);
+    expect((await db.pool.query("SELECT 1 FROM sign_in_attempts WHERE succeeded")).rowCount).toBe(1);
     expect((await login(app, "locked-out@example.test", "my new password", { ip: "198.51.100.50" })).status).toBe(200);
   });
 });

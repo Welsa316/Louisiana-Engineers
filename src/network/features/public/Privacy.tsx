@@ -59,7 +59,7 @@ const SECTIONS: DraftSection[] = [
             <>
               <strong className="text-fg">Security records:</strong> links to confirm your email or reset your password
               (stored only in a form that cannot be turned back into a link), the network address a link was requested
-              from, to limit how many are sent, recent sign-in attempts that used a wrong password, kept for about a day to stop
+              from, to limit how many are sent, recent password sign-in attempts and whether they succeeded, kept for about a day to stop
               guessing, your browser&rsquo;s description for each signed-in session, and a log of important actions, such
               as profile approvals and each time someone views your contact details.
             </>,

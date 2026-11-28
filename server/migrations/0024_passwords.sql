@@ -10,13 +10,19 @@
 --    users stays unreadable by app_user (0002 revoked everything), so
 --    neither column is ever reachable from a request's own role or from the
 --    export.
--- 2. sign_in_attempts: one row per password sign-in that has not succeeded,
---    for the hourly limit per address and per network address. A row is
---    written before the password is checked and removed when it matches, so
---    the count also covers guesses still in flight.
--- 3. config.sign_in_failures_per_hour, validated by admin_update_config
---    (re-created from 0023 with the one new key).
--- 4. When the deletion sweep turns a users row into a tombstone (email set
+-- 2. sign_in_attempts: one row per password sign-in, for the hourly limits
+--    per address and per network address. A row is written before the
+--    password is checked (so guesses still in flight count) and marked
+--    `succeeded` when it matches. Failures are capped by one key and every
+--    attempt by another, both checked before any hashing.
+-- 3. config.sign_in_failures_per_hour and config.sign_in_attempts_per_hour,
+--    validated by admin_update_config (re-created from 0023 with the two
+--    new keys).
+-- 4. ip_bucket(inet): the network address a per-IP limit counts by. IPv4 is
+--    the address itself; IPv6 is its /64, since one connection is usually
+--    handed a whole /64 and could otherwise rotate through it. Both the
+--    email-link limit (auth_tokens) and the sign-in limits use it.
+-- 5. When the deletion sweep turns a users row into a tombstone (email set
 --    to NULL), a trigger clears the password and the address's sign-in
 --    attempts, so execute_account_deletion is left as 0019 wrote it.
 
@@ -33,24 +39,36 @@ ALTER TABLE auth_tokens ALTER COLUMN purpose SET DEFAULT 'set-password';
 
 -- 2. Sign-in attempts --------------------------------------------------------------
 
+-- The network address a per-IP limit counts by: an IPv4 address as is, an
+-- IPv6 address as its /64.
+CREATE FUNCTION ip_bucket(ip inet) RETURNS inet
+LANGUAGE sql IMMUTABLE PARALLEL SAFE
+AS $$
+  SELECT CASE WHEN family(ip) = 6 THEN set_masklen(network(set_masklen(ip, 64)), 64)::inet ELSE ip END
+$$;
+
+-- The email-link limiter counts auth_tokens by bucket from now on.
+CREATE INDEX auth_tokens_ip_bucket_created_idx ON auth_tokens (ip_bucket(ip), created_at);
+
 CREATE TABLE sign_in_attempts (
   id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
   email citext NOT NULL,
   ip inet,
+  succeeded boolean NOT NULL DEFAULT false,
   created_at timestamptz NOT NULL DEFAULT now()
 );
 CREATE INDEX sign_in_attempts_email_created_idx ON sign_in_attempts (email, created_at);
-CREATE INDEX sign_in_attempts_ip_created_idx ON sign_in_attempts (ip, created_at);
+CREATE INDEX sign_in_attempts_ip_bucket_created_idx ON sign_in_attempts (ip_bucket(ip), created_at);
 CREATE INDEX sign_in_attempts_created_idx ON sign_in_attempts (created_at);
 
 -- Written and read by the auth module inside withSystem only.
 REVOKE ALL ON sign_in_attempts FROM app_user;
 
--- 3. The new config key ------------------------------------------------------------
+-- 3. The new config keys -----------------------------------------------------------
 
-INSERT INTO config (key, value) VALUES ('sign_in_failures_per_hour', '10');
+INSERT INTO config (key, value) VALUES ('sign_in_failures_per_hour', '10'), ('sign_in_attempts_per_hour', '60');
 
--- From 0023, with sign_in_failures_per_hour added.
+-- From 0023, with sign_in_failures_per_hour and sign_in_attempts_per_hour added.
 CREATE OR REPLACE FUNCTION admin_update_config(key text, value jsonb) RETURNS void
 LANGUAGE plpgsql SECURITY DEFINER
 SET search_path = public, pg_temp
@@ -129,6 +147,10 @@ BEGIN
       IF NOT config_is_int_between(value, 3, 50) THEN
         RAISE EXCEPTION 'mest.invalid_config' USING ERRCODE = '22023', DETAIL = 'sign_in_failures_per_hour is 3..50';
       END IF;
+    WHEN 'sign_in_attempts_per_hour' THEN
+      IF NOT config_is_int_between(value, 10, 500) THEN
+        RAISE EXCEPTION 'mest.invalid_config' USING ERRCODE = '22023', DETAIL = 'sign_in_attempts_per_hour is 10..500';
+      END IF;
     WHEN 'platform_paused' THEN
       IF jsonb_typeof(value) <> 'boolean' THEN
         RAISE EXCEPTION 'mest.invalid_config' USING ERRCODE = '22023', DETAIL = 'platform_paused is a boolean';
@@ -149,7 +171,7 @@ BEGIN
 END
 $$;
 
--- 4. The password goes with the address ---------------------------------------------
+-- 5. The password goes with the address ---------------------------------------------
 
 CREATE FUNCTION users_forget_password() RETURNS trigger
 LANGUAGE plpgsql

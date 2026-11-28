@@ -7,6 +7,7 @@ import { makePerson } from "../policies/fixtures";
 import {
   forgot,
   lastLink,
+  waitsOnIpLock,
   login,
   ORIGIN,
   register,
@@ -80,7 +81,10 @@ describe("join and forgot password", () => {
     expect(await res.json()).toEqual({});
 
     const link = await lastLink(app, "layla@example.test");
-    expect(link.startsWith(`${ORIGIN}/network/set-password?token=`)).toBe(true);
+    // The token rides in the fragment, which no browser sends to a server,
+    // so it never reaches an edge or access log.
+    expect(link.startsWith(`${ORIGIN}/network/set-password#token=`)).toBe(true);
+    expect(new URL(link).search).toBe("");
     const token = tokenOf(link);
     // 32 random bytes, base64url without padding.
     expect(token).toMatch(/^[A-Za-z0-9_-]{43}$/);
@@ -391,6 +395,45 @@ describe("link limits", () => {
     // lock all of these would read the same count and slip through.
     const results = await Promise.all(
       Array.from({ length: 8 }, (_, i) => register(app, `burst${i}@example.test`, { ip: "198.51.100.77" })),
+    );
+    const statuses = results.map((res) => res.status);
+    expect(statuses.filter((status) => status === 202)).toHaveLength(5);
+    expect(statuses.filter((status) => status === 429)).toHaveLength(3);
+  });
+
+  it("ipv6_addresses_in_one_64_share_the_ip_limit_and_ipv4_does_not_bucket", async () => {
+    // Five links from five addresses inside 2001:db8:aa:bb::/64.
+    for (let i = 1; i <= 5; i += 1) {
+      expect((await register(app, `v6-${i}@example.test`, { ip: `2001:db8:aa:bb::${i}` })).status, `link ${i}`).toBe(202);
+    }
+    // A sixth address in the same /64 is over the limit; the next /64 is not.
+    expect((await register(app, "v6-6@example.test", { ip: "2001:db8:aa:bb:ffff:1:2:3" })).status).toBe(429);
+    expect((await register(app, "v6-7@example.test", { ip: "2001:db8:aa:bc::1" })).status).toBe(202);
+    // The full address is what is stored.
+    const stored = await db.pool.query<{ ip: string }>("SELECT host(ip) AS ip FROM auth_tokens WHERE email = 'v6-1@example.test'");
+    expect(stored.rows[0].ip).toBe("2001:db8:aa:bb::1");
+
+    // IPv4 still counts each address on its own.
+    for (let i = 1; i <= 5; i += 1) {
+      expect((await register(app, `v4-${i}@example.test`, { ip: "192.0.2.60" })).status).toBe(202);
+    }
+    expect((await register(app, "v4-6@example.test", { ip: "192.0.2.60" })).status).toBe(429);
+    expect((await register(app, "v4-7@example.test", { ip: "192.0.2.61" })).status).toBe(202);
+  });
+
+  it("the_ip_lock_is_taken_on_the_64_for_ipv6_and_the_address_for_ipv4", async () => {
+    // Another address in the same /64 waits for the lock; one in the next /64 does not.
+    expect(await waitsOnIpLock(db.pool, "email-link-ip", "2001:db8:99:1::1", () => register(app, "lock-a@example.test", { ip: "2001:db8:99:1::2" }))).toEqual({ waited: true, status: 202 });
+    expect(await waitsOnIpLock(db.pool, "email-link-ip", "2001:db8:99:1::1", () => register(app, "lock-b@example.test", { ip: "2001:db8:99:2::1" }))).toEqual({ waited: false, status: 202 });
+    // IPv4 neighbours do not share a lock.
+    expect(await waitsOnIpLock(db.pool, "email-link-ip", "192.0.2.70", () => register(app, "lock-c@example.test", { ip: "192.0.2.71" }))).toEqual({ waited: false, status: 202 });
+  });
+
+  it("concurrent_requests_from_one_ipv6_64_respect_the_limit", async () => {
+    // Different addresses in one /64 must take the same lock, or they would
+    // all read the same count and slip through together.
+    const results = await Promise.all(
+      Array.from({ length: 8 }, (_, i) => register(app, `burst6-${i}@example.test`, { ip: `2001:db8:77:1::${i + 1}` })),
     );
     const statuses = results.map((res) => res.status);
     expect(statuses.filter((status) => status === 202)).toHaveLength(5);

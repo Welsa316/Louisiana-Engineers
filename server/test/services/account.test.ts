@@ -428,7 +428,7 @@ describe("signing in during the grace period", () => {
     const asked = await call(null, "POST", "/auth/forgot", { email: address });
     expect(asked.status).toBe(202);
     const link = (await call(null, "GET", `/auth/dev-last-link?email=${encodeURIComponent(address)}`)).body.link as string;
-    const token = new URL(link).searchParams.get("token")!;
+    const token = new URLSearchParams(new URL(link).hash.slice(1)).get("token")!;
     const res = await app.request("/api/auth/password", {
       method: "POST",
       headers: { "content-type": "application/json", origin: ORIGIN },
@@ -657,7 +657,7 @@ describe("the sweep", () => {
     const res = await app.request("/api/auth/password", {
       method: "POST",
       headers: { "content-type": "application/json", origin: ORIGIN },
-      body: JSON.stringify({ token: new URL(link).searchParams.get("token")!, password: "starting over again" }),
+      body: JSON.stringify({ token: new URLSearchParams(new URL(link).hash.slice(1)).get("token")!, password: "starting over again" }),
     });
     expect(await res.json()).toEqual({ redirect: "/network/onboarding" });
     const newId = (await db.pool.query<{ id: string }>("SELECT id FROM users WHERE email = $1", [address])).rows[0].id;

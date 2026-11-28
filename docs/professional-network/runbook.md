@@ -388,12 +388,15 @@ Everyone signs in with an email address and a password. The emailed link only co
 
 - `magic_links_per_hour` (5 by default, 1 to 20; shown as "Email links per hour"): link requests per address and per network address in an hour, joining and forgot password together.
 - `sign_in_failures_per_hour` (10 by default, 3 to 50; shown as "Wrong passwords per hour"): failed password sign-ins per address and per network address in an hour. Past it, sign-in for that address (or from that network) waits until the oldest failure is an hour old. Setting a new password from the emailed link clears the count for that address, so a member locked out by someone guessing still gets in with Forgot your password?.
+- `sign_in_attempts_per_hour` (60 by default, 10 to 500; shown as "Sign-ins per hour"): every password sign-in, right or wrong, per address and per network address in an hour. A ceiling against automated use; a member should never reach it by hand. Raise it if a whole office or school shares one network and members report waiting.
+
+A network address here is the visitor's IPv4 address, or for IPv6 the /64 it belongs to, since one connection is usually handed a whole /64.
 
 To see whether an address is being guessed at, with the address typed at a prompt:
 
 ```sh
 read -r -p "Address: " ADDR
-psql "$PROD_DB_URL" -v addr="$ADDR" -c "SELECT count(*), max(created_at) FROM sign_in_attempts WHERE email = :'addr' AND created_at > now() - interval '1 hour'"
+psql "$PROD_DB_URL" -v addr="$ADDR" -c "SELECT count(*) FILTER (WHERE NOT succeeded) AS wrong, count(*) AS all_tries, max(created_at) FROM sign_in_attempts WHERE email = :'addr' AND created_at > now() - interval '1 hour'"
 ```
 
 **Storage.** A password is kept only as a scrypt hash in `users.password_hash`, which no request's database role can read and which the export never includes. Deleting an account clears it.
