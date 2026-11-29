@@ -15,7 +15,7 @@ import { adminReviewStatuses } from "@shared/types/admin";
 import { fieldLimits } from "@shared/limits";
 import { approvalStates, mentorStatuses, profileKinds, tagStatuses, vocabularyKinds } from "@shared/types/common";
 import { requireAdmin, userIdOf } from "../auth/middleware";
-import { withUser, type Db } from "../db/tx";
+import { withAdmin, type Db } from "../db/tx";
 import { validate } from "../http/validate";
 import * as admin from "../services/admin";
 
@@ -64,7 +64,7 @@ export function createAdminRoutes(): Hono {
   app.use("*", requireAdmin);
 
   /** Runs `fn` as the administrator `requireAdmin` let through. */
-  const as = <T>(c: Context, fn: (db: Db) => Promise<T>) => withUser(userIdOf(c), fn);
+  const as = <T>(c: Context, fn: (db: Db) => Promise<T>) => withAdmin(userIdOf(c), fn);
 
   app.get("/dashboard", async (c) => c.json(await as(c, admin.dashboard)));
 
@@ -123,7 +123,7 @@ export function createAdminRoutes(): Hono {
   app.get("/admins", validate(pageQuerySchema, "query"), async (c) => {
     const viewer = userIdOf(c);
     const { page, size } = c.req.valid("query");
-    return c.json(await withUser(viewer, (db) => admin.listAdmins(db, viewer, { page, size })));
+    return c.json(await withAdmin(viewer, (db) => admin.listAdmins(db, viewer, { page, size })));
   });
 
   app.post("/admins", validate(grantSchema), async (c) => {

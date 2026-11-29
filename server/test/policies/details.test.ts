@@ -7,6 +7,7 @@ import {
   onboard,
   professionalPayload,
   rowsAs,
+  rowsAsAdmin,
   runAs,
   scalarAs,
   sorted,
@@ -70,8 +71,10 @@ describe("detail tables follow the parent profile", () => {
     expect(ids(await rowsAs(db.pool, p.student, sql))).toEqual(sorted([p.publicPro, p.membersPro]));
     expect(ids(await rowsAs(db.pool, p.pendingPro, sql))).toEqual(sorted([p.publicPro, p.membersPro, p.pendingPro]));
     expect(ids(await rowsAs(db.pool, p.hiddenPro, sql))).toEqual(sorted([p.publicPro, p.membersPro, p.hiddenPro]));
-    // Administrators read every row (their own included: they are professionals here).
-    expect(ids(await rowsAs(db.pool, p.admin, sql))).toEqual(
+    // Away from the admin screens an administrator reads what any member reads (0028)
+    expect(ids(await rowsAs(db.pool, p.admin, sql))).toEqual(sorted([p.publicPro, p.membersPro, p.admin]));
+    // and from them every row (their own included: they are professionals here).
+    expect(ids(await rowsAsAdmin(db.pool, p.admin, sql))).toEqual(
       sorted([p.publicPro, p.membersPro, p.hiddenPro, p.pendingPro, p.admin]),
     );
   });
@@ -91,7 +94,7 @@ describe("detail tables follow the parent profile", () => {
       expect(ids(await rowsAs(db.pool, null, sql))).toEqual([p.publicPro]);
       expect(ids(await rowsAs(db.pool, p.student, sql))).toEqual(sorted([p.publicPro, p.membersPro]));
       expect(ids(await rowsAs(db.pool, p.hiddenPro, sql))).toContain(p.hiddenPro);
-      expect((await rowsAs(db.pool, p.admin, sql)).length).toBeGreaterThanOrEqual(3);
+      expect((await rowsAsAdmin(db.pool, p.admin, sql)).length).toBeGreaterThanOrEqual(3);
     }
   });
 
@@ -101,7 +104,8 @@ describe("detail tables follow the parent profile", () => {
     expect(await rowsAs(db.pool, null, sql)).toEqual([]);
     expect(await rowsAs(db.pool, p.publicPro, sql)).toEqual([]);
     expect(ids(await rowsAs(db.pool, p.student, sql))).toEqual([p.student]);
-    expect(ids(await rowsAs(db.pool, p.admin, sql))).toEqual([p.student]);
+    expect(await rowsAs(db.pool, p.admin, sql)).toEqual([]);
+    expect(ids(await rowsAsAdmin(db.pool, p.admin, sql))).toEqual([p.student]);
   });
 
   it("professional_without_directory_participation_is_unlisted", async () => {
@@ -208,7 +212,8 @@ describe("vocabularies and expertise tags", () => {
     expect(await rowsAs(db.pool, null, sql)).toEqual([]);
     expect(await rowsAs(db.pool, member, sql)).toEqual([]);
     expect(await rowsAs(db.pool, proposer, sql)).toEqual([{ label: "Marsh terracing" }]);
-    expect(await rowsAs(db.pool, admin, sql)).toEqual([{ label: "Marsh terracing" }]);
+    expect(await rowsAs(db.pool, admin, sql)).toEqual([]);
+    expect(await rowsAsAdmin(db.pool, admin, sql)).toEqual([{ label: "Marsh terracing" }]);
 
     // An approved tag is readable by everyone.
     await asSystem(db.pool, (client) => client.query("UPDATE expertise_tags SET status = 'approved' WHERE label = 'Levee design'"));

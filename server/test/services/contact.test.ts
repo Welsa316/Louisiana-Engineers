@@ -136,11 +136,11 @@ describe("GET /api/profiles/:id/contact", () => {
       expect((await call("GET", `/api/profiles/${id}/contact`, viewer)).status, id).toBe(404);
     }
 
-    // An administrator sees the pending profile but gets no contact values from it.
+    // An administrator gets no more than a member: away from the admin
+    // screens the pending profile is not found for them either (0028).
     const admin = await member({ admin: true });
     const res = await call("GET", `/api/profiles/${pending}/contact`, admin);
-    expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ methods: [] });
+    expect(res.status).toBe(404);
   });
 });
 

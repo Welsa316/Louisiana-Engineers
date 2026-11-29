@@ -7,7 +7,7 @@ import { adminPhotoDecisionSchema, adminPhotosQuerySchema } from "@shared/schema
 import type { AdminPhoto, OwnPhotoResponse } from "@shared/types/photos";
 import type { Paged } from "@shared/types/common";
 import { requireAdmin, requireMember, requireUser, sessionUserId, userIdOf } from "../auth/middleware";
-import { withUser } from "../db/tx";
+import { withAdmin, withUser } from "../db/tx";
 import { AppError } from "../http/errors";
 import { validate } from "../http/validate";
 import { UUID_PATTERN } from "../services/directory";
@@ -151,14 +151,14 @@ export function createAdminPhotoRoutes(): Hono {
 
   app.get("/photos", validate(adminPhotosQuerySchema, "query"), async (c) => {
     const { status, page, size } = c.req.valid("query");
-    const list = await withUser(userIdOf(c), (db) => listPhotos(db, status, { page, size }));
+    const list = await withAdmin(userIdOf(c), (db) => listPhotos(db, status, { page, size }));
     c.header("Cache-Control", "no-store");
     return c.json<Paged<AdminPhoto>>(list);
   });
 
   app.get("/photos/:id/image", validate(idParam, "param"), async (c) => {
     const { id } = c.req.valid("param");
-    const photo = await withUser(userIdOf(c), (db) => getPhotoBytesForAdmin(db, id));
+    const photo = await withAdmin(userIdOf(c), (db) => getPhotoBytesForAdmin(db, id));
     if (!photo) throw new AppError(404, "not_found", `no photo ${id}`);
     return sendImage(c, photo, "no-store");
   });
@@ -166,7 +166,7 @@ export function createAdminPhotoRoutes(): Hono {
   app.post("/photos/:id", validate(idParam, "param"), validate(adminPhotoDecisionSchema), async (c) => {
     const { id } = c.req.valid("param");
     const { decision } = c.req.valid("json");
-    await withUser(userIdOf(c), (db) => reviewPhoto(db, id, decision));
+    await withAdmin(userIdOf(c), (db) => reviewPhoto(db, id, decision));
     return c.json({ ok: true });
   });
 

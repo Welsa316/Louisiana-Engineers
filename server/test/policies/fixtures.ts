@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { Pool, PoolClient } from "../../src/db/pool";
-import { asSystem, asUser } from "../harness";
+import { asAdmin, asSystem, asUser } from "../harness";
 
 /**
  * Arranges `users` and `profiles` rows as the table owner, the way the auth
@@ -100,6 +100,22 @@ export async function visibleProfileIds(pool: Pool, userId: string | null): Prom
   });
 }
 
+/** Profile ids an administrator reads from the admin screens (`asAdmin`), sorted. */
+export async function adminVisibleProfileIds(pool: Pool, userId: string): Promise<string[]> {
+  return asAdmin(pool, userId, async (client) => {
+    const result = await client.query<{ id: string }>("SELECT id FROM profiles ORDER BY id");
+    return result.rows.map((row) => row.id);
+  });
+}
+
+/** `scalarAs` from the admin screens (`asAdmin`). */
+export async function scalarAsAdmin<T>(pool: Pool, userId: string, sql: string, params: unknown[] = []): Promise<T> {
+  return asAdmin(pool, userId, async (client: PoolClient) => {
+    const result = await client.query<{ value: T }>(sql, params);
+    return result.rows[0].value;
+  });
+}
+
 /** One scalar from a query run as `userId`. */
 export async function scalarAs<T>(pool: Pool, userId: string | null, sql: string, params: unknown[] = []): Promise<T> {
   return asUser(pool, userId, async (client: PoolClient) => {
@@ -189,4 +205,19 @@ export function rowsAs<T extends Record<string, unknown> = Record<string, unknow
 /** Runs one statement as `userId`; for asserting that it is refused. */
 export function runAs(pool: Pool, userId: string | null, sql: string, params: unknown[] = []): Promise<unknown> {
   return asUser(pool, userId, (client) => client.query(sql, params));
+}
+
+/** `rowsAs` from the admin screens (`asAdmin`). */
+export function rowsAsAdmin<T extends Record<string, unknown> = Record<string, unknown>>(
+  pool: Pool,
+  userId: string,
+  sql: string,
+  params: unknown[] = [],
+): Promise<T[]> {
+  return asAdmin(pool, userId, async (client) => (await client.query<T>(sql, params)).rows);
+}
+
+/** `runAs` from the admin screens (`asAdmin`). */
+export function runAsAdmin(pool: Pool, userId: string, sql: string, params: unknown[] = []): Promise<unknown> {
+  return asAdmin(pool, userId, (client) => client.query(sql, params));
 }

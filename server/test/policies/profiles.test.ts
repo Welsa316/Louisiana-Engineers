@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { asSystem, asUser, createTestDb, truncateAll, type TestDb } from "../harness";
-import { makePerson, scalarAs, sorted, visibleProfileIds } from "./fixtures";
+import { asAdmin, asSystem, asUser, createTestDb, truncateAll, type TestDb } from "../harness";
+import { adminVisibleProfileIds, makePerson, scalarAs, scalarAsAdmin, sorted, visibleProfileIds } from "./fixtures";
 
 let db: TestDb;
 
@@ -101,8 +101,9 @@ describe("profiles row-level security", () => {
   it("admin_reads_every_profile", async () => {
     const p = await population();
     const admin = await makePerson(db.pool, { admin: true });
-    const seen = await visibleProfileIds(db.pool, admin);
-    expect(seen).toEqual(sorted([...Object.values(p), admin]));
+    expect(await adminVisibleProfileIds(db.pool, admin)).toEqual(sorted([...Object.values(p), admin]));
+    // Away from the admin screens an administrator reads as a member (0028).
+    expect(await visibleProfileIds(db.pool, admin)).toEqual(sorted([p.publicPro, p.membersPro, admin]));
 
     // A revoked administrator is an ordinary member again.
     await asSystem(db.pool, (client) => client.query("UPDATE admin_roles SET revoked_at = now() WHERE profile_id = $1", [admin]));
@@ -130,7 +131,7 @@ describe("profiles row-level security", () => {
     // only through the definer functions.
     const admin = await makePerson(db.pool, { admin: true });
     await expect(
-      asUser(db.pool, admin, (client) =>
+      asAdmin(db.pool, admin, (client) =>
         client.query("UPDATE profiles SET approval_state = 'approved' WHERE id = $1", [owner]),
       ),
     ).rejects.toThrow(/mest\.protected_field/);
@@ -203,7 +204,9 @@ describe("profiles row-level security", () => {
     expect(await access(member, p.hiddenPro)).toBe("none");
 
     expect(await access(p.pendingPro, p.pendingPro)).toBe("visible");
-    expect(await access(admin, p.hiddenPro)).toBe("visible");
+    // An administrator sees every profile from the admin screens and, elsewhere, what a member sees (0028).
+    expect(await scalarAsAdmin<string>(db.pool, admin, "SELECT profile_access($1)::text AS value", [p.hiddenPro])).toBe("visible");
+    expect(await access(admin, p.hiddenPro)).toBe("none");
 
     // Signed in but unverified: a members-only profile still answers members_only.
     const unverified = await makePerson(db.pool, { verified: false, kind: null, approval: "pending" });
@@ -224,7 +227,8 @@ describe("profiles row-level security", () => {
     const count = (viewer: string | null) =>
       scalarAs<number>(db.pool, viewer, "SELECT count(*)::int AS value FROM account_deletions");
     expect(await count(owner)).toBe(1);
-    expect(await count(admin)).toBe(1);
+    expect(await scalarAsAdmin<number>(db.pool, admin, "SELECT count(*)::int AS value FROM account_deletions")).toBe(1);
+    expect(await count(admin)).toBe(0);
     expect(await count(other)).toBe(0);
     expect(await count(null)).toBe(0);
     await expect(

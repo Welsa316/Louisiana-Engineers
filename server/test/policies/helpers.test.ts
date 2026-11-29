@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { asSystem, asUser, createTestDb, truncateAll, type TestDb } from "../harness";
 import { audit } from "../../src/audit";
-import { makePerson, scalarAs } from "./fixtures";
+import { makePerson, scalarAs, scalarAsAdmin } from "./fixtures";
 
 let db: TestDb;
 
@@ -88,7 +88,9 @@ describe("role helpers", () => {
     // nobody else reads any, and nobody writes directly.
     const rows = (viewer: string | null) =>
       scalarAs<number>(db.pool, viewer, "SELECT count(*)::int AS value FROM admin_roles");
-    expect(await rows(admin)).toBe(2);
+    expect(await scalarAsAdmin<number>(db.pool, admin, "SELECT count(*)::int AS value FROM admin_roles")).toBe(2);
+    // Away from the admin screens an administrator reads only their own role (0028).
+    expect(await rows(admin)).toBe(1);
     expect(await rows(revoked)).toBe(1);
     expect(await rows(member)).toBe(0);
     expect(await rows(null)).toBe(0);
@@ -159,7 +161,8 @@ describe("audit", () => {
     // Only administrators read the log, and nobody edits it.
     const count = (viewer: string | null) =>
       scalarAs<number>(db.pool, viewer, "SELECT count(*)::int AS value FROM audit_log");
-    expect(await count(admin)).toBe(3);
+    expect(await scalarAsAdmin<number>(db.pool, admin, "SELECT count(*)::int AS value FROM audit_log")).toBe(3);
+    expect(await count(admin)).toBe(0);
     expect(await count(actor)).toBe(0);
     expect(await count(null)).toBe(0);
     await expect(
