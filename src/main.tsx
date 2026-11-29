@@ -13,6 +13,9 @@ const { pathname } = window.location;
  */
 const isNetwork = pathname === "/network" || pathname.startsWith("/network/");
 const NetworkApp = lazy(() => import("./network/main"));
+/** A public RSVP page (/rsvp/<slug>), its own small chunk with no network app. */
+const isRsvp = /^\/rsvp\/[^/]+\/?$/.test(pathname);
+const RsvpPage = lazy(() => import("./rsvp/RsvpPage"));
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
@@ -22,6 +25,10 @@ createRoot(document.getElementById("root")!).render(
       </Suspense>
     ) : pathname === "/contact" || pathname === "/contact/" ? (
       <ContactPage />
+    ) : isRsvp ? (
+      <Suspense fallback={null}>
+        <RsvpPage />
+      </Suspense>
     ) : (
       <App />
     )}

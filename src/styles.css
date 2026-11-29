@@ -1516,3 +1516,11 @@
     transition-duration: 0.01ms !important;
   }
 }
+
+/* A closed event sits where its RSVP link would. */
+.event-closed {
+  color: var(--color-fg-2);
+}
+.event-description {
+  white-space: pre-line;
+}

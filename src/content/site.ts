@@ -4,7 +4,7 @@
  * Copy follows MEST_Website_Sitemap_and_Content_Plan (v1.0), which marks
  * it as a draft for review. The Greater New Orleans descriptions were
  * added in Phase 1 and also need the organizers' approval. Everything an organizer will need to update
- * before launch lives here: mission copy, events, contact
+ * before launch lives here: mission copy, contact
  * channels and social links. Empty values render as honest "to be
  * announced" states instead of invented content.
  */
@@ -89,38 +89,11 @@ export const pillars = [
   },
 ] as const;
 
-export type EventItem = {
-  title: string;
-  /** ISO date, YYYY-MM-DD. */
-  date: string;
-  /** Display time, for example "6:30 PM". */
-  time: string;
-  /** Venue and city, or "Online". */
-  location: string;
-  /** Speaker talk, networking meetup, student career session, workshop. */
-  format: string;
-  /** One or two sentences. */
-  description: string;
-  /** Registration page. Leave empty if registration is not open yet. */
-  registrationUrl: string;
-};
-
 /**
- * Confirmed events only. While this list is empty the section shows the
- * plan's empty state. Example entry:
- *
- *   {
- *     title: "Networking evening",
- *     date: "2027-02-12",
- *     time: "6:30 PM",
- *     location: "Baton Rouge",
- *     format: "Networking meetup",
- *     description: "One or two sentences about the event.",
- *     registrationUrl: "https://...",
- *   },
+ * Events are managed in the network's Administration, Events, and the
+ * landing page reads them from the API. These are the formats listed beside
+ * them.
  */
-export const events: EventItem[] = [];
-
 export const eventFormats = [
   "Speaker talks",
   "Networking meetups",

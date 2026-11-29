@@ -8,7 +8,7 @@ import { Hono } from "hono";
 import { getMimeType } from "hono/utils/mime";
 import { requestPoolDisabledReason, type Pool } from "./db/pool";
 import { apiErrorHandler, apiNotFound, safeErrorSummary } from "./http/errors";
-import { contactHtml, landingHtml, noindexHtml, renderMeta } from "./meta";
+import { contactHtml, landingHtml, noindexHtml, renderMeta, renderRsvpMeta } from "./meta";
 import { createApiRoutes } from "./routes/index";
 
 export interface AppOptions {
@@ -72,6 +72,8 @@ export function createApp({ webDist, pool, cacheIndex = true }: AppOptions): Hon
     c.html(noindexHtml(await readIndex()), 200, { "Cache-Control": "no-store", "Referrer-Policy": "no-referrer" }),
   );
   app.get("/network/*", async (c) => c.html(noindexHtml(await readIndex()), 200, html));
+  // A public RSVP page, outside the network app: the event's own preview.
+  app.get("/rsvp/:slug", async (c) => c.html(await renderRsvpMeta(c.req.param("slug"), await readIndex()), 200, html));
 
   app.get("*", async (c, next) => {
     let pathname: string;

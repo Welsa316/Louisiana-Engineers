@@ -7,6 +7,7 @@ import { configRoutes } from "./config";
 import { contactRoutes } from "./contact";
 import { directoryRoutes } from "./directory";
 import { exportRoutes } from "./export";
+import { adminEventRoutes, eventRoutes } from "./events";
 import { adminFeedbackRoutes, requestFeedbackRoutes } from "./feedback";
 import { meetingRoutes, relationshipMeetingRoutes } from "./meetings";
 import { meRoutes } from "./me";
@@ -54,5 +55,7 @@ export function createApiRoutes(): Hono {
   api.route("/admin", adminReportRoutes);
   api.route("/admin", adminPhotoRoutes);
   api.route("/admin", adminFeedbackRoutes);
+  api.route("/admin", adminEventRoutes);
+  api.route("/events", eventRoutes);
   return api;
 }
