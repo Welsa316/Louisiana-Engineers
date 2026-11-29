@@ -133,6 +133,7 @@ export function adminErrorText(error: unknown): string {
     return "At least two administrators must stay. Grant the role to someone else before removing this one.";
   }
   if (isApiError(error, "review_closed")) return "This submission was already decided, possibly by another administrator.";
+  if (isApiError(error, "own_profile")) return "This is your own profile, so another administrator decides it.";
   if (isApiError(error, "profile_incomplete")) {
     return "This profile has no work details or bio yet, so it cannot be listed. Decline it with a note instead.";
   }

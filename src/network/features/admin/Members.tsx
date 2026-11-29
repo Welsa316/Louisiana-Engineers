@@ -15,6 +15,7 @@ import { Link, useSearchParams } from "react-router";
 import type { AdminMember, AdminMemberFilters } from "@shared/types/admin";
 import { approvalStates, mentorStatuses, profileKinds } from "@shared/types/common";
 import { useMeta } from "../../lib/meta";
+import { useSession } from "../../lib/session";
 import { Pager } from "../../ui/admin-controls";
 import { Card, Empty, Modal, Monogram, Notice, PageHead, Select, Status, Toast } from "../../ui/ui";
 import { regionLabel, useRegions } from "../../lib/vocabulary";
@@ -78,6 +79,8 @@ function toParams(filters: AdminMemberFilters, page = 1): Record<string, string>
 
 export function Members() {
   useMeta({ title: "Members" });
+  // Another administrator hides or restores your own profile (migration 0027).
+  const myId = useSession().user?.id;
   const [params, setParams] = useSearchParams();
   const filters = useMemo(() => filtersFrom(params), [params]);
   const q = filters.q ?? "";
@@ -298,7 +301,7 @@ export function Members() {
                                 View<span className="sr-only"> {personName(m)}</span>
                               </Link>
                             ) : null}
-                            {m.kind !== null ? (
+                            {m.kind !== null && m.id !== myId ? (
                               <button
                                 type="button"
                                 className="btn btn-outline btn-xs"
