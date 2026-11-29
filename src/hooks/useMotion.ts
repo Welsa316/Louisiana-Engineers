@@ -56,13 +56,17 @@ export function useMotion(root: RefObject<HTMLElement | null>) {
             SplitText.create(el, {
               type: "lines",
               mask: "lines",
+              linesClass: "split-line",
+              // The lines stay ordinary text to a screen reader. The default
+              // puts aria-label on the paragraph, which a <p> may not carry.
+              aria: "none",
               autoSplit: true,
               onSplit(self) {
                 gsap.set(el, { autoAlpha: 1 });
                 if (revealed) return undefined;
                 const tween = gsap.fromTo(
                   self.lines,
-                  { yPercent: 108 },
+                  { yPercent: 130 },
                   {
                     yPercent: 0,
                     duration: 1.15,

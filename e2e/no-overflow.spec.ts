@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { clippedText } from "./clipped-text";
 import { SCREENS, groupTimeout, openScreen, screenLabel, screensFor, signInAs, type Viewer } from "./route-matrix";
 
 /**
@@ -6,7 +7,9 @@ import { SCREENS, groupTimeout, openScreen, screenLabel, screensFor, signInAs, t
  * (03 section 12), at 375 and 1280, for every kind of viewer. The page's
  * own scroll width is measured as well as every element's box, since an
  * element can run past the edge inside a clipping parent without widening
- * the page. Each viewer's screens run in one test so a failure lists them all.
+ * the page. No text may be cut off by a box that clips it either (a
+ * descender under a masked line, see clipped-text.ts). Each viewer's screens
+ * run in one test so a failure lists them all.
  */
 
 for (const viewer of Object.keys(SCREENS) as Viewer[]) {
@@ -45,6 +48,7 @@ for (const viewer of Object.keys(SCREENS) as Viewer[]) {
         if (result.scroll > 0 || result.wide.length) {
           found.push(`${screenLabel(screen)}: scrolls ${result.scroll}px sideways; ${result.wide.join(" | ")}`);
         }
+        for (const cut of await clippedText(page)) found.push(`${screenLabel(screen)}: ${cut}`);
       }
       expect(found, found.join("\n")).toEqual([]);
     } finally {

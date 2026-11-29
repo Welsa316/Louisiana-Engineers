@@ -1244,9 +1244,13 @@
   /* GSAP sets concrete start states; this prevents a flash before it runs. */
   visibility: var(--motion-hidden, visible);
 }
-.split-line {
-  display: block;
-  overflow: hidden;
+/* Each split line sits in a clipping mask exactly one line tall, and the
+   display face's descenders (g, j, p, y) hang below the line box at these
+   tight line-heights. Extend the clip below the line without moving the
+   layout, and start the reveal far enough down to stay hidden. */
+.split-line-mask {
+  padding-bottom: 0.24em;
+  margin-bottom: -0.24em;
 }
 
 /* ------------------------------------------------------------------ */

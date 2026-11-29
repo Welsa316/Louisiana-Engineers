@@ -102,7 +102,8 @@ export function Hero() {
         if (!intro) return;
         const at = (t: number) => Math.max(t, intro.time());
 
-        const chars = SplitText.create(title, { type: "chars", mask: "chars" });
+        // The mark sits inside an aria-hidden stage, so it needs no label.
+        const chars = SplitText.create(title, { type: "chars", mask: "chars", aria: "none" });
         splits.push(chars);
         gsap.set(title, { autoAlpha: 1 });
         intro.add(
@@ -114,13 +115,15 @@ export function Hero() {
           at(0.7),
         );
 
-        const lines = SplitText.create(line, { type: "lines", mask: "lines" });
+        // The mask class gives descenders room below the line (styles.css).
+        // Plain text to a screen reader (aria "none": a <p> may not carry the default aria-label).
+        const lines = SplitText.create(line, { type: "lines", mask: "lines", linesClass: "split-line", aria: "none" });
         splits.push(lines);
         gsap.set(line, { autoAlpha: 1 });
         intro.add(
           gsap.fromTo(
             lines.lines,
-            { yPercent: 110 },
+            { yPercent: 130 },
             { yPercent: 0, duration: 1.2, stagger: 0.11, ease: "expo.out" },
           ),
           at(1.9),
