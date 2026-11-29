@@ -132,13 +132,13 @@ export function Logo(props: Props) {
   );
 }
 
-/** Header lockup: the mark and lettering side by side, linking to the top. */
-export function Wordmark({ describe = true }: { describe?: boolean }) {
+/** Header lockup: the mark and lettering side by side, linking to the top (or home, from another page). */
+export function Wordmark({ describe = true, href = "#top" }: { describe?: boolean; href?: string }) {
   return (
     <a
       className="wordmark"
-      href="#top"
-      aria-label="MEST, Muslim Engineers in Science & Tech. Back to top"
+      href={href}
+      aria-label={`MEST, Muslim Engineers in Science & Tech. ${href === "#top" ? "Back to top" : "Home"}`}
     >
       <LogoMark className="wordmark-mark" />
       <LogoLetters className="wordmark-letters" />

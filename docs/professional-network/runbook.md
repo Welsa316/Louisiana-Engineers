@@ -401,6 +401,14 @@ psql "$PROD_DB_URL" -v addr="$ADDR" -c "SELECT count(*) FILTER (WHERE NOT succee
 
 **Storage.** A password is kept only as a scrypt hash in `users.password_hash`, which no request's database role can read and which the export never includes. Deleting an account clears it.
 
+### 3.13 The contact form
+
+`mestnola.com/contact` lets anyone write to the organizers without an account. Each message is emailed to `admin@mestnola.com` (Cloudflare forwards it to the organizers' inbox) with the subject "Contact form: <topic>", and its Reply-To is the sender's address, so answering it goes straight back to them. The address is fixed in `submit_contact_message` (migration 0026); changing it needs a new migration.
+
+Limits: 3 messages an hour and 10 a day from one network address, and 60 an hour across the whole site. A sender over the limit is told to email `admin@mestnola.com` directly. The message text lives only in the outbox until the email is sent, then the row's payload is emptied; `contact_messages` keeps only the time and network address, for a day. A form with its hidden bot-trap field filled in is answered as if sent and dropped.
+
+If messages stop arriving, check the Railway logs for `[email] contact-message (outbox <id>) failed` and the Resend account behind `RESEND_API_KEY` (section 2.6), then the Cloudflare routing rule for `admin@mestnola.com`.
+
 ## 4. Incidents
 
 ### 4.1 Steps

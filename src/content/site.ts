@@ -46,11 +46,20 @@ export const navigation = [
   { label: "Events", href: "#events" },
   { label: "Get Involved", href: "#get-involved" },
   { label: "Directory", href: "/network/directory" },
+  { label: "Contact", href: "/contact" },
 ] as const;
 
 /** True for a link to a section of the landing page rather than another page. */
 export function isSectionLink(href: string): href is `#${string}` {
   return href.startsWith("#");
+}
+
+/**
+ * A navigation link as written on the current page: a section link points
+ * at the landing page when the reader is on another page (the contact page).
+ */
+export function hrefFrom(pathname: string, href: string): string {
+  return isSectionLink(href) && pathname !== "/" ? `/${href}` : href;
 }
 
 export const pillars = [

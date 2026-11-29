@@ -1,6 +1,7 @@
 import { StrictMode, Suspense, lazy } from "react";
 import { createRoot } from "react-dom/client";
 import App from "./App";
+import ContactPage from "./components/ContactPage";
 import "./styles.css";
 
 const { pathname } = window.location;
@@ -19,6 +20,8 @@ createRoot(document.getElementById("root")!).render(
       <Suspense fallback={null}>
         <NetworkApp />
       </Suspense>
+    ) : pathname === "/contact" || pathname === "/contact/" ? (
+      <ContactPage />
     ) : (
       <App />
     )}

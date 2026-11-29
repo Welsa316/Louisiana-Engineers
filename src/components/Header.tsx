@@ -1,19 +1,24 @@
 import { useEffect, useRef, useState } from "react";
 import { ArrowUpRight, Menu, X } from "lucide-react";
 import { Wordmark } from "./Logo";
-import { isSectionLink, navigation } from "../content/site";
+import { hrefFrom, isSectionLink, navigation } from "../content/site";
 
 export function Header() {
   const [solid, setSolid] = useState(false);
   const [hidden, setHidden] = useState(false);
   const [current, setCurrent] = useState<string | null>(null);
   const menu = useRef<HTMLDialogElement>(null);
+  const pathname = window.location.pathname;
   const toggle = useRef<HTMLButtonElement>(null);
 
-  // Solid once the hero has scrolled past the header line.
+  // Solid once the hero has scrolled past the header line. A page with no
+  // hero (the contact page) has nothing to sit over, so it is solid at once.
   useEffect(() => {
     const hero = document.getElementById("hero");
-    if (!hero) return;
+    if (!hero) {
+      setSolid(true);
+      return;
+    }
     const headerHeight = () =>
       parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--header-h")) * 16 || 80;
     const observer = new IntersectionObserver(
@@ -76,14 +81,22 @@ export function Header() {
         data-header
       >
         <div className="shell header-inner">
-          <Wordmark />
+          <Wordmark href={pathname === "/" ? "#top" : "/"} />
           <nav aria-label="Primary" className="nav-links">
             {navigation.map((item) => (
               <a
                 key={item.href}
                 className="nav-link"
-                href={item.href}
-                aria-current={isSectionLink(item.href) && current === item.href ? "true" : undefined}
+                href={hrefFrom(pathname, item.href)}
+                aria-current={
+                  isSectionLink(item.href)
+                    ? current === item.href && pathname === "/"
+                      ? "true"
+                      : undefined
+                    : pathname === item.href
+                      ? "page"
+                      : undefined
+                }
               >
                 {item.label}
               </a>
@@ -131,7 +144,11 @@ export function Header() {
             <ul className="menu-list">
               {navigation.map((item, i) => (
                 <li key={item.href}>
-                  <a href={item.href} onClick={closeMenu}>
+                  <a
+                    href={hrefFrom(pathname, item.href)}
+                    onClick={closeMenu}
+                    aria-current={!isSectionLink(item.href) && pathname === item.href ? "page" : undefined}
+                  >
                     <span className="num">0{i + 1}</span>
                     {item.label}
                   </a>

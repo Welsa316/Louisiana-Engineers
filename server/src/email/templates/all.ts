@@ -1,4 +1,5 @@
 import { renderAdminDigest } from "./admin-digest";
+import { renderContactMessage } from "./contact-message";
 import { renderDeletionCanceled } from "./deletion-canceled";
 import { renderDeletionRequested } from "./deletion-requested";
 import { renderFeedbackInvite } from "./feedback-invite";
@@ -49,3 +50,4 @@ registerTemplate("feedback-invite", renderFeedbackInvite);
 registerTemplate("member-digest", renderMemberDigest);
 registerTemplate("verify-email", renderVerifyEmail);
 registerTemplate("password-reset", renderPasswordReset);
+registerTemplate("contact-message", renderContactMessage);

@@ -93,6 +93,15 @@ export const SCREENS: Record<Viewer, Screen[]> = {
     { path: "/network/guidelines" },
     { path: "/network/privacy" },
     { path: "/network/no-such-page" },
+    // The landing page, the site's contact page, and its form with every error showing.
+    { path: "/" },
+    { path: "/contact" },
+    {
+      path: "/contact",
+      press: "Send message",
+      opens: { role: "button", name: "Send message" },
+      shows: text("Please enter your name."),
+    },
   ],
   newcomer: [{ path: "/network/onboarding" }],
   student: [

@@ -11,6 +11,8 @@ export interface OutgoingEmail {
   subject: string;
   text: string;
   html: string;
+  /** Overrides the mailer's default Reply-To for this one message. */
+  replyTo?: string;
 }
 
 export interface Mailer {
@@ -35,7 +37,7 @@ export function createResendMailer(apiKey: string, from: string, options: Resend
         subject: message.subject,
         text: message.text,
         html: message.html,
-        ...(options.replyTo ? { replyTo: options.replyTo } : {}),
+        ...(message.replyTo || options.replyTo ? { replyTo: message.replyTo ?? options.replyTo } : {}),
       });
       if (error) throw new Error(`resend: ${error.name}: ${error.message}`);
     },

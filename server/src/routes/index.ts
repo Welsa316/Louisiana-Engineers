@@ -4,6 +4,7 @@ import { adminRoutes } from "./admin";
 import { calendarRoutes, meCalendarRoutes } from "./calendar";
 import { authRoutes } from "./auth";
 import { configRoutes } from "./config";
+import { contactRoutes } from "./contact";
 import { directoryRoutes } from "./directory";
 import { exportRoutes } from "./export";
 import { adminFeedbackRoutes, requestFeedbackRoutes } from "./feedback";
@@ -30,6 +31,7 @@ export function createApiRoutes(): Hono {
   const api = new Hono();
   api.route("/auth", authRoutes);
   api.route("/config", configRoutes);
+  api.route("/contact", contactRoutes);
   api.route("/me", meRoutes);
   api.route("/me", meMentorshipRoutes);
   api.route("/me", savedRoutes);

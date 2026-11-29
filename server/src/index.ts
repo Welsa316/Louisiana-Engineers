@@ -8,7 +8,7 @@ import { Hono } from "hono";
 import { getMimeType } from "hono/utils/mime";
 import { requestPoolDisabledReason, type Pool } from "./db/pool";
 import { apiErrorHandler, apiNotFound, safeErrorSummary } from "./http/errors";
-import { landingHtml, noindexHtml, renderMeta } from "./meta";
+import { contactHtml, landingHtml, noindexHtml, renderMeta } from "./meta";
 import { createApiRoutes } from "./routes/index";
 
 export interface AppOptions {
@@ -62,6 +62,7 @@ export function createApp({ webDist, pool, cacheIndex = true }: AppOptions): Hon
   // except a public profile, which gets its own title and Open Graph tags.
   const html = { "Cache-Control": "no-cache" };
   app.get("/", async (c) => c.html(landingHtml(await readIndex()), 200, html));
+  app.get("/contact", async (c) => c.html(contactHtml(await readIndex()), 200, html));
   app.get("/network/directory/:id", async (c) => c.html(await renderMeta(c.req.param("id"), await readIndex()), 200, html));
   app.get("/network", async (c) => c.html(noindexHtml(await readIndex()), 200, html));
   // The set-password page arrives with its token in the URL: no Referer

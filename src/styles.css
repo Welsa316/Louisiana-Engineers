@@ -475,7 +475,7 @@
   transition: background-size var(--dur-slow) var(--ease-out-expo);
 }
 .nav-link:hover,
-.nav-link[aria-current="true"] {
+.nav-link[aria-current] {
   background-size: 100% 1px;
   background-position: 0 calc(100% - 0.2rem);
 }
@@ -1048,6 +1048,49 @@
   display: inline-flex;
   word-break: break-word;
 }
+/* Contact page ------------------------------------------------------- */
+.contact-page > .section:first-child {
+  /* The header is fixed and solid here; start the page below it. */
+  padding-top: calc(var(--header-h) + clamp(3rem, 8vw, 6rem));
+}
+.contact-channels {
+  display: grid;
+  gap: 1.75rem;
+}
+.contact-channels dd {
+  margin: 0.5rem 0 0;
+}
+.contact-channels .link {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  overflow-wrap: anywhere;
+}
+.field-textarea {
+  min-height: 10rem;
+  padding-top: 0.75rem;
+  resize: vertical;
+  line-height: 1.5;
+}
+/* The bot trap: out of sight and out of the tab order, but still in the form. */
+.contact-trap {
+  position: absolute;
+  left: -10000px;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+}
+.form-status[data-tone="error"] {
+  color: #f3b3c0;
+}
+.contact-sent h2:focus {
+  outline: none;
+}
+.contact-sent h2:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 6px;
+}
+
 .field {
   display: block;
 }

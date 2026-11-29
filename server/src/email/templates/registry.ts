@@ -22,6 +22,8 @@ export interface RenderedEmail {
   subject: string;
   text: string;
   html: string;
+  /** Where replies go instead of the default Reply-To (the contact form's sender). */
+  replyTo?: string;
 }
 
 export type TemplateData = Record<string, unknown>;

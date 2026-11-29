@@ -118,6 +118,16 @@ export const photoLimits = {
  */
 export const passwordLimits = { min: 10, max: 200 } as const;
 
+/**
+ * The site's contact form (/contact). submit_contact_message in
+ * server/migrations/0026_contact_messages.sql repeats these numbers.
+ */
+export const contactLimits = {
+  name: { min: 1, max: 80 },
+  subject: { min: 1, max: 120 },
+  message: { min: 10, max: 4000 },
+} as const;
+
 /** Emailed set-password links stay usable this long, once. */
 export const SET_PASSWORD_LINK_MINUTES = 60;
 

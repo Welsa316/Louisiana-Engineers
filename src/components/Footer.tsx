@@ -1,7 +1,7 @@
 import { useRef } from "react";
 import { ArrowUp, ArrowUpRight, X } from "lucide-react";
 import { Logo } from "./Logo";
-import { contact, navigation, org, photoCredits, socials } from "../content/site";
+import { contact, hrefFrom, navigation, org, photoCredits, socials } from "../content/site";
 
 export function Footer() {
   const credits = useRef<HTMLDialogElement>(null);
@@ -28,7 +28,7 @@ export function Footer() {
             <ul>
               {navigation.map((item) => (
                 <li key={item.href}>
-                  <a className="link-quiet link" href={item.href}>
+                  <a className="link-quiet link" href={hrefFrom(window.location.pathname, item.href)}>
                     {item.label}
                   </a>
                 </li>

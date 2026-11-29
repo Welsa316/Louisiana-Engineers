@@ -45,6 +45,29 @@ export function landingHtml(indexHtml: string): string {
   return indexHtml.replace(META_PLACEHOLDER, "");
 }
 
+/** `/contact`: indexable, with its own title, description and canonical link. */
+export function contactHtml(indexHtml: string, origin: string = env.APP_ORIGIN): string {
+  const base = new URL(origin).origin;
+  const title = escapeHtml("Contact MEST | Muslim Engineers in Science & Tech, Greater New Orleans");
+  const description = escapeHtml(
+    "Write to MEST, the community of Muslim engineers, scientists and technologists in Greater New Orleans. Questions about events, membership, mentoring or speaking.",
+  );
+  const url = escapeHtml(`${base}/contact`);
+  const tags = [
+    `<meta name="description" content="${description}" />`,
+    `<link rel="canonical" href="${url}" />`,
+    `<meta property="og:type" content="website" />`,
+    `<meta property="og:title" content="${title}" />`,
+    `<meta property="og:description" content="${description}" />`,
+    `<meta property="og:url" content="${url}" />`,
+    `<meta property="og:image" content="${escapeHtml(`${base}/og.jpg`)}" />`,
+  ].join("\n    ");
+  const withoutDefaults = indexHtml
+    .replace(/<title>[\s\S]*?<\/title>/, () => `<title>${title}</title>`)
+    .replace(REPLACED_TAGS, "");
+  return insert(withoutDefaults, tags);
+}
+
 /** Every `/network/*` page except a public profile: the default tags, noindex. */
 export function noindexHtml(indexHtml: string): string {
   return insert(indexHtml, NOINDEX);
