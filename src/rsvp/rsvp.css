@@ -200,10 +200,10 @@
   color: var(--color-fg);
   transition: border-color var(--dur) var(--ease-out);
 }
-.rsvp-step:hover:not(:disabled) {
+.rsvp-step:hover:not([aria-disabled="true"]) {
   border-color: var(--color-accent);
 }
-.rsvp-step:disabled {
+.rsvp-step[aria-disabled="true"] {
   opacity: 0.4;
   cursor: not-allowed;
 }

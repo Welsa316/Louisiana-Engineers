@@ -48,9 +48,11 @@ export interface RsvpEvent extends EventFields {
 
 /** `POST /api/events/rsvp/:slug`. */
 export interface RsvpSubmitted {
-  /** The email had answered before, and this replaced it. */
+  /** This changed the answer the token belongs to. */
   replaced: boolean;
   counts: RsvpCounts;
+  /** Keep it in the browser: changing this answer later needs it. */
+  editToken: string;
 }
 
 export interface AdminEvent extends EventFields {

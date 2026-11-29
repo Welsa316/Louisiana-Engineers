@@ -1,6 +1,7 @@
 import { randomBytes } from "node:crypto";
 import type { AdminEventInput, AdminEventRsvpInput, RsvpInput } from "@shared/schemas/events";
 import type { AdminEvent, AdminRsvp, PublicEvent, RsvpEvent, RsvpSubmitted } from "@shared/types/events";
+import { newSecret, sha256Hex } from "../auth/session";
 import type { Db } from "../db/tx";
 
 /**
@@ -25,12 +26,27 @@ export async function rsvpEvent(db: Db, slug: string): Promise<RsvpEvent | null>
   return event;
 }
 
-export async function submitRsvp(db: Db, slug: string, input: RsvpInput, ip: string | null): Promise<RsvpSubmitted> {
-  const { result } = await db.one<{ result: RsvpSubmitted }>(
-    "SELECT submit_rsvp($1, $2, $3, $4::rsvp_response, $5, $6::inet) AS result",
-    [slug, input.name, input.email, input.response, input.guests, ip],
+/**
+ * Records an answer. A first answer gets a new edit token (only its sha256
+ * is stored); changing it later needs that token back, so the same email
+ * without it comes back as `already_answered`. That refusal is returned, not
+ * thrown, so the transaction commits and the attempt still counts towards
+ * the hourly limit; the route turns it into a 409.
+ */
+export async function submitRsvp(
+  db: Db,
+  slug: string,
+  input: RsvpInput,
+  ip: string | null,
+): Promise<RsvpSubmitted | { error: "already_answered" }> {
+  const fresh = newSecret();
+  const { result } = await db.one<{ result: { replaced?: boolean; counts?: RsvpSubmitted["counts"]; error?: string } }>(
+    "SELECT submit_rsvp($1, $2, $3, $4::rsvp_response, $5, $6::inet, $7, $8) AS result",
+    [slug, input.name, input.email, input.response, input.guests, ip, input.editToken ? sha256Hex(input.editToken) : null, sha256Hex(fresh)],
   );
-  return result;
+  if (result.error === "already_answered") return { error: "already_answered" };
+  const replaced = result.replaced === true;
+  return { replaced, counts: result.counts!, editToken: replaced && input.editToken ? input.editToken : fresh };
 }
 
 export interface EventImage {
@@ -58,8 +74,9 @@ export async function adminEvent(db: Db, id: string): Promise<AdminEvent | null>
   return (await adminEvents(db)).find((e) => e.id === id) ?? null;
 }
 
-export async function adminEventRsvps(db: Db, eventId: string): Promise<AdminRsvp[]> {
-  const { rsvps } = await db.one<{ rsvps: AdminRsvp[] }>("SELECT admin_event_rsvps($1) AS rsvps", [eventId]);
+/** The answers with names and emails; `forExport` (the CSV) is recorded in the audit log. */
+export async function adminEventRsvps(db: Db, eventId: string, forExport = false): Promise<AdminRsvp[]> {
+  const { rsvps } = await db.one<{ rsvps: AdminRsvp[] }>("SELECT admin_event_rsvps($1, $2) AS rsvps", [eventId, forExport]);
   return rsvps;
 }
 

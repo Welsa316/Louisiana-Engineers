@@ -67,6 +67,9 @@ export function eventErrorText(error: unknown): string {
   if (isApiError(error, "too_large")) return "That image is too large even after shrinking it. Try a smaller one.";
   if (isApiError(error, "unsupported_media_type")) return "Use a JPEG, PNG or WebP image.";
   if (isApiError(error, "not_found")) return "That event no longer exists. It may have been deleted.";
+  if (isApiError(error, "out_of_region")) {
+    return "Events apply to the whole network, so only an administrator for every region can manage them.";
+  }
   if (isApiError(error, "not_admin")) return "Your administrator role has been removed.";
   if (isApiError(error, "network")) return "The server could not be reached. Check your connection and try again.";
   return "Something went wrong. Try again in a moment.";

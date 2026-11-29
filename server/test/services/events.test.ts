@@ -108,6 +108,25 @@ describe("administration", () => {
     expect((await call(member, "POST", "/admin/events", { body: HIKE })).status).toBe(403);
   });
 
+  it("a chapter administrator neither manages events nor reads who answered", async () => {
+    const admin = await makeAdmin();
+    const event = await createEvent(admin);
+    await rsvp(event.rsvpSlug, AMINA);
+    const chapter = await makePerson(db.pool, { admin: true, adminRegion: "greater-new-orleans" });
+    for (const [method, path, body] of [
+      ["GET", "/admin/events", undefined],
+      ["GET", `/admin/events/${event.id}/rsvps`, undefined],
+      ["GET", `/admin/events/${event.id}/rsvps.csv`, undefined],
+      ["POST", "/admin/events", HIKE],
+      ["DELETE", `/admin/events/${event.id}`, undefined],
+    ] as const) {
+      const res = await call(chapter, method, path, { body });
+      expect(res.status, `${method} ${path}`).toBe(409);
+      expect(res.text).not.toContain("amina@example.test");
+      expect(res.body?.code ?? JSON.parse(res.text).code).toBe("out_of_region");
+    }
+  });
+
   it("creates an event with an open RSVP link and lists it", async () => {
     const admin = await makeAdmin();
     const event = await createEvent(admin);
@@ -140,7 +159,7 @@ describe("administration", () => {
   it("deletes an event and its answers", async () => {
     const admin = await makeAdmin();
     const event = await createEvent(admin);
-    expect((await rsvp(event.rsvpSlug, AMINA)).status).toBe(201);
+    expect((await rsvp(event.rsvpSlug, AMINA)).status).toBe(200);
     expect((await call(admin, "DELETE", `/admin/events/${event.id}`)).status).toBe(200);
     expect((await call(null, "GET", `/events/rsvp/${event.rsvpSlug}`)).status).toBe(404);
     const left = await asSystem(db.pool, async (client) => (await client.query("SELECT count(*)::int AS n FROM event_rsvps")).rows[0].n);
@@ -172,20 +191,42 @@ describe("the RSVP page", () => {
 });
 
 describe("answering", () => {
-  it("records an answer, and the same email answering again replaces it", async () => {
+  it("records an answer, and its edit token changes it later", async () => {
     const admin = await makeAdmin();
     const event = await createEvent(admin);
     const first = await rsvp(event.rsvpSlug, AMINA);
-    expect(first.status).toBe(201);
-    expect(first.body).toEqual({ replaced: false, counts: { going: 3, maybe: 0, notGoing: 0 } });
+    expect(first.status).toBe(200);
+    expect(first.body).toEqual({ replaced: false, counts: { going: 3, maybe: 0, notGoing: 0 }, editToken: expect.stringMatching(/^[A-Za-z0-9_-]{43}$/) });
+    const token = first.body.editToken as string;
 
-    const again = await rsvp(event.rsvpSlug, { ...AMINA, email: "AMINA@Example.test", response: "maybe", guests: 0 });
+    const again = await rsvp(event.rsvpSlug, { ...AMINA, email: "AMINA@Example.test", response: "maybe", guests: 0, editToken: token });
     expect(again.status).toBe(200);
-    expect(again.body).toEqual({ replaced: true, counts: { going: 0, maybe: 1, notGoing: 0 } });
+    expect(again.body).toEqual({ replaced: true, counts: { going: 0, maybe: 1, notGoing: 0 }, editToken: token });
 
     const answers = (await call(admin, "GET", `/admin/events/${event.id}/rsvps`)).body.items as AdminRsvp[];
     expect(answers).toHaveLength(1);
     expect(answers[0]).toMatchObject({ name: "Amina Rahman", email: "amina@example.test", response: "maybe", guests: 0 });
+  });
+
+  it("someone else typing the same email cannot change the answer", async () => {
+    const admin = await makeAdmin();
+    const event = await createEvent(admin);
+    const first = await rsvp(event.rsvpSlug, AMINA);
+    for (const attempt of [
+      { ...AMINA, name: "Someone else", response: "not_going" },
+      { ...AMINA, name: "Someone else", response: "not_going", editToken: "B".repeat(43) },
+    ]) {
+      const res = await rsvp(event.rsvpSlug, attempt);
+      expect(res.status).toBe(409);
+      expect(res.body.code).toBe("already_answered");
+    }
+    // The stored token is only a hash: the database never holds a working one.
+    const stored = await asSystem(db.pool, async (client) => (await client.query("SELECT edit_token_hash FROM event_rsvps")).rows[0].edit_token_hash);
+    expect(stored).toMatch(/^[0-9a-f]{64}$/);
+    expect(stored).not.toBe(first.body.editToken);
+    const answers = (await call(admin, "GET", `/admin/events/${event.id}/rsvps`)).body.items as AdminRsvp[];
+    expect(answers).toHaveLength(1);
+    expect(answers[0]).toMatchObject({ name: "Amina Rahman", response: "going", guests: 2 });
   });
 
   it("counts no guests for someone not going", async () => {
@@ -218,17 +259,22 @@ describe("answering", () => {
     expect((await call(null, "POST", `/events/rsvp/${event.rsvpSlug}`, { body: AMINA, origin: "https://evil.example" })).status).toBe(403);
   });
 
-  it("limits answers per network per hour", async () => {
+  it("limits submissions per event per network per hour, counting refused ones too", async () => {
     const admin = await makeAdmin();
     const event = await createEvent(admin);
-    for (let i = 0; i < 30; i += 1) {
-      const res = await rsvp(event.rsvpSlug, { ...AMINA, email: `person${i}@example.test` }, "198.51.100.4");
-      expect(res.status).toBe(201);
+    const other = await createEvent(admin, { title: "Another evening" });
+    expect((await rsvp(event.rsvpSlug, AMINA, "198.51.100.4")).status).toBe(200);
+    // Probing one email over and over counts every time, though it changes nothing.
+    for (let i = 1; i < 60; i += 1) {
+      const res = await rsvp(event.rsvpSlug, AMINA, "198.51.100.4");
+      expect(res.status, `attempt ${i}`).toBe(409);
     }
     const blocked = await rsvp(event.rsvpSlug, { ...AMINA, email: "one-more@example.test" }, "198.51.100.4");
     expect(blocked.status).toBe(429);
     expect(blocked.body.code).toBe("rate_limited");
-    expect((await rsvp(event.rsvpSlug, { ...AMINA, email: "elsewhere@example.test" }, "198.51.100.5")).status).toBe(201);
+    // Another network, or the same network answering another event, is not held up.
+    expect((await rsvp(event.rsvpSlug, { ...AMINA, email: "elsewhere@example.test" }, "198.51.100.5")).status).toBe(200);
+    expect((await rsvp(other.rsvpSlug, { ...AMINA, email: "next@example.test" }, "198.51.100.4")).status).toBe(200);
   });
 });
 
@@ -237,7 +283,7 @@ describe("closing and reopening", () => {
     const admin = await makeAdmin();
     const event = await createEvent(admin, { date: "2020-01-15" });
     expect(event.rsvpOpen).toBe(true);
-    expect((await rsvp(event.rsvpSlug, AMINA)).status).toBe(201);
+    expect((await rsvp(event.rsvpSlug, AMINA)).status).toBe(200);
   });
 
   it("turned off: the page still reads, answers are refused, and the landing page drops the link", async () => {
@@ -258,7 +304,7 @@ describe("closing and reopening", () => {
     expect(landing[0]).toMatchObject({ id: event.id, rsvpOpen: false, rsvpSlug: null });
 
     await call(admin, "PUT", `/admin/events/${event.id}/rsvp`, { body: { enabled: true, closesAt: null } });
-    expect((await rsvp(event.rsvpSlug, AMINA)).status).toBe(201);
+    expect((await rsvp(event.rsvpSlug, AMINA)).status).toBe(200);
   });
 
   it("closes at the time an administrator set, and not before", async () => {
@@ -267,7 +313,7 @@ describe("closing and reopening", () => {
     const later = new Date(Date.now() + 60 * 60 * 1000).toISOString();
     const set = await call(admin, "PUT", `/admin/events/${event.id}/rsvp`, { body: { enabled: true, closesAt: later } });
     expect(set.body.event).toMatchObject({ rsvpOpen: true, rsvpClosesAt: expect.any(String) });
-    expect((await rsvp(event.rsvpSlug, AMINA)).status).toBe(201);
+    expect((await rsvp(event.rsvpSlug, AMINA)).status).toBe(200);
 
     const earlier = new Date(Date.now() - 60 * 1000).toISOString();
     await call(admin, "PUT", `/admin/events/${event.id}/rsvp`, { body: { enabled: true, closesAt: earlier } });
@@ -309,6 +355,11 @@ describe("answers and images", () => {
     expect(csv.headers.get("content-type")).toContain("text/csv");
     expect(csv.text).toContain("Amina Rahman,amina@example.test,Going,2,");
     expect(csv.text).toContain("'=HYPERLINK(1),b@example.test,Maybe,0,");
+    // The download is recorded; reading the list on screen is not.
+    const exported = await asSystem(db.pool, async (client) =>
+      (await client.query("SELECT detail FROM audit_log WHERE action = 'event.rsvps_exported' AND subject_id = $1", [event.id])).rows,
+    );
+    expect(exported).toEqual([{ detail: { answers: 2 } }]);
 
     const answers = (await call(admin, "GET", `/admin/events/${event.id}/rsvps`)).body.items as AdminRsvp[];
     const bilal = answers.find((a) => a.email === "b@example.test")!;
@@ -342,6 +393,8 @@ describe("answers and images", () => {
     await createEvent(admin);
     await expect(asUser(db.pool, admin, (client) => client.query("SELECT * FROM event_rsvps"))).rejects.toThrow(/permission denied/);
     await expect(asUser(db.pool, admin, (client) => client.query("SELECT title FROM events"))).rejects.toThrow(/permission denied/);
+    await expect(asUser(db.pool, admin, (client) => client.query("SELECT image FROM event_images"))).rejects.toThrow(/permission denied/);
+    await expect(asUser(db.pool, admin, (client) => client.query("SELECT ip FROM rsvp_attempts"))).rejects.toThrow(/permission denied/);
     await expect(asUser(db.pool, null, (client) => client.query("SELECT event_rsvp_counts(gen_random_uuid())"))).rejects.toThrow(
       /permission denied/,
     );

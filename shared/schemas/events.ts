@@ -32,6 +32,11 @@ export const rsvpSchema = z
     email: emailSchema,
     response: z.enum(rsvpResponses),
     guests: z.number().int().min(0).max(MAX_RSVP_GUESTS).default(0),
+    /** The token the first answer returned; needed to change that answer. */
+    editToken: z
+      .string()
+      .regex(/^[A-Za-z0-9_-]{43}$/)
+      .optional(),
   })
   .strict();
 export type RsvpInput = z.infer<typeof rsvpSchema>;

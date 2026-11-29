@@ -20,8 +20,10 @@ import { clientIp } from "./auth";
  *   `GET /api/events` (the landing page's list), `GET /api/events/:id/image`,
  *   and the RSVP page's `GET` and `POST /api/events/rsvp/:slug`. An unknown
  *   address answers 404; a closed one still reads, and refuses an answer
- *   with 409 `rsvp_closed`. Too many answers from one network in an hour
- *   answer 429 `rate_limited`.
+ *   with 409 `rsvp_closed`. An email that already answered changes its
+ *   answer only with the edit token its first answer returned (409
+ *   `already_answered` otherwise). Too many submissions to one event from one
+ *   network in an hour answer 429 `rate_limited`.
  * - `adminEventRoutes`, mounted at `/admin`: creating, editing and deleting
  *   events, the RSVP switch and close time, a new link, the image, and the
  *   answers (as JSON or CSV), all behind `requireAdmin`.
@@ -69,7 +71,8 @@ export function createEventRoutes(options: EventRouteOptions = {}): Hono {
     try {
       const result = await withUser(null, (db) => events.submitRsvp(db, parsed.data.slug, c.req.valid("json"), ip));
       c.header("Cache-Control", "no-store");
-      return c.json<RsvpSubmitted>(result, result.replaced ? 200 : 201);
+      if ("error" in result) throw new AppError(409, "already_answered", "this email has already answered");
+      return c.json<RsvpSubmitted>(result);
     } catch (error) {
       const code = domainErrorCode(error);
       if (code === "not_found") throw notFound();
@@ -192,7 +195,7 @@ export function createAdminEventRoutes(): Hono {
   app.get("/events/:id/rsvps.csv", async (c) => {
     const parsed = idParam.safeParse(c.req.param());
     if (!parsed.success) throw notFound();
-    const rsvps = await withUser(userIdOf(c), (db) => events.adminEventRsvps(db, parsed.data.id));
+    const rsvps = await withUser(userIdOf(c), (db) => events.adminEventRsvps(db, parsed.data.id, true));
     c.header("Content-Type", "text/csv; charset=utf-8");
     c.header("Content-Disposition", 'attachment; filename="rsvps.csv"');
     return c.body(events.rsvpsCsv(rsvps));

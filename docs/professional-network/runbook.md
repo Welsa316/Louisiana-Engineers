@@ -427,11 +427,19 @@ while it takes answers.
   says RSVPs are closed; the landing page shows the event as Closed.
 - **A link that went too far:** **Make a new link** replaces the address; the
   old one stops working and the answers are kept.
-- **Answers:** one per email per event, so someone answering again with the
-  same email replaces their answer. Going and maybe counts include guests.
-  The public page shows counts only; names and emails are on the event's
-  page and in **Download CSV**, for administrators. Each network can send 30
-  answers an hour.
+- **Answers:** one per email per event. The first answer leaves a private
+  token in that person's browser, and only that browser can change the
+  answer; anyone else typing the same email is told it has already
+  answered and to use their first browser or email admin@mestnola.com. To
+  change an answer for someone, remove it on the event's page and they
+  answer again. Going and maybe counts include guests. The public page
+  shows counts only; names and emails are on the event's page and in
+  **Download CSV**, and each download is recorded in the audit log
+  (`event.rsvps_exported`). One network can send 60 submissions an hour
+  to one event.
+- **Who:** events cover the whole network, so only administrators for
+  every region manage them or see who answered; a chapter administrator
+  is refused.
 - **Images:** JPEG, PNG or WebP, shrunk in the browser to 1600 px and
   600 KB. Shown whole, never cropped, so a portrait flyer works.
 

@@ -62,6 +62,8 @@ test("someone with no account answers, changes the answer, and finds it closed l
     // Sending with nothing chosen says what is missing.
     await guest.getByRole("button", { name: "Send RSVP" }).click();
     await expect(guest.getByText("Choose going, maybe or can't go.")).toBeVisible();
+    // Focus moves to the answers, so a screen reader lands where the problem is.
+    await expect(guest.getByRole("radio").first()).toBeFocused();
 
     await guest.getByText("Going", { exact: true }).click();
     await guest.getByLabel("Name").fill("Amina Rahman");
@@ -79,9 +81,26 @@ test("someone with no account answers, changes the answer, and finds it closed l
     await guest.getByText("Maybe", { exact: true }).click();
     await guest.getByRole("button", { name: "One guest fewer" }).click();
     await guest.getByRole("button", { name: "One guest fewer" }).click();
+    // At zero the button stays focusable and keeps focus; pressing it again changes nothing.
+    const fewer = guest.getByRole("button", { name: "One guest fewer" });
+    await fewer.press("Enter");
+    await expect(fewer).toBeFocused();
+    await expect(fewer).toHaveAttribute("aria-disabled", "true");
+    await expect(guest.getByText("Just me")).toBeVisible();
     await guest.getByRole("button", { name: "Send RSVP" }).click();
     await expect(guest.getByRole("heading", { name: "You're a maybe." })).toBeVisible();
     await expect(guest.getByText("1 maybe")).toBeVisible();
+
+    // Someone else, in another browser, cannot change Amina's answer with her email.
+    const other = await browser.newContext({ baseURL, viewport: page.viewportSize() ?? undefined });
+    const stranger = await other.newPage();
+    await stranger.goto(`/rsvp/${event.rsvpSlug}`);
+    await stranger.getByText("Can't go", { exact: true }).click();
+    await stranger.getByLabel("Name").fill("Not Amina");
+    await stranger.getByLabel("Email").fill("amina.e2e@example.test");
+    await stranger.getByRole("button", { name: "Send RSVP" }).click();
+    await expect(stranger.getByRole("alert")).toContainText("This email has already answered.");
+    await other.close();
 
     // The administrator sees one answer, then closes the link.
     await page.goto(`/network/admin/events/${event.id}`);
@@ -108,8 +127,10 @@ test("someone with no account answers, changes the answer, and finds it closed l
   }
 });
 
-test("an unknown RSVP link says so", async ({ page }) => {
+test("an unknown or malformed RSVP link says so", async ({ page }) => {
   await page.goto("/rsvp/AAAAAAAAAAAAAAAAAAAAAA");
+  await expect(page.getByRole("heading", { name: "This RSVP link doesn't work." })).toBeVisible();
+  await page.goto("/rsvp/%E0%A4");
   await expect(page.getByRole("heading", { name: "This RSVP link doesn't work." })).toBeVisible();
 });
 

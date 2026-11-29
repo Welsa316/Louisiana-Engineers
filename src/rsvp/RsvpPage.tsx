@@ -28,6 +28,8 @@ interface Saved {
   email: string;
   response: RsvpResponse;
   guests: number;
+  /** Returned by the first answer; changing the answer needs it. */
+  editToken?: string;
 }
 
 const storageKey = (slug: string) => `mest-rsvp-${slug}`;
@@ -51,14 +53,28 @@ function writeSaved(slug: string, value: Saved): void {
   }
 }
 
+/** The link part of /rsvp/<link>; a malformed escape reads as an unknown link, not a crash. */
+function slugFromPath(pathname: string): string {
+  const raw = pathname.replace(/^\/rsvp\//, "").replace(/\/+$/, "");
+  try {
+    return decodeURIComponent(raw);
+  } catch {
+    return "";
+  }
+}
+
 type Load = { state: "loading" } | { state: "missing" } | { state: "failed" } | { state: "ready"; event: RsvpEvent };
 
 export default function RsvpPage() {
-  const slug = decodeURIComponent(window.location.pathname.replace(/^\/rsvp\//, "").replace(/\/+$/, ""));
+  const slug = slugFromPath(window.location.pathname);
   const [load, setLoad] = useState<Load>({ state: "loading" });
 
   useEffect(() => {
     let live = true;
+    if (!/^[A-Za-z0-9_-]{16,64}$/.test(slug)) {
+      setLoad({ state: "missing" });
+      return;
+    }
     fetch(`/api/events/rsvp/${encodeURIComponent(slug)}`, { headers: { Accept: "application/json" } })
       .then(async (res) => {
         if (!live) return;
@@ -226,6 +242,7 @@ function Answer({
   const [errors, setErrors] = useState<{ name?: string; email?: string; response?: string; form?: string }>({});
   const [sending, setSending] = useState(false);
   const nameRef = useRef<HTMLInputElement>(null);
+  const firstChoiceRef = useRef<HTMLInputElement>(null);
   const doneRef = useRef<HTMLHeadingElement>(null);
   const ids = { name: useId(), email: useId(), guests: useId(), nameErr: useId(), emailErr: useId(), respErr: useId() };
 
@@ -236,7 +253,14 @@ function Answer({
 
   const submit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    const parsed = rsvpSchema.safeParse({ name, email, response: response ?? undefined, guests: response === "not_going" ? 0 : guests });
+    const parsed = rsvpSchema.safeParse({
+      name,
+      email,
+      response: response ?? undefined,
+      guests: response === "not_going" ? 0 : guests,
+      // Only the browser that first answered holds the token for this answer.
+      editToken: saved?.editToken && saved.email.toLowerCase() === email.trim().toLowerCase() ? saved.editToken : undefined,
+    });
     if (!parsed.success) {
       const next: typeof errors = {};
       for (const issue of parsed.error.issues) {
@@ -246,7 +270,7 @@ function Answer({
         if (key === "response") next.response = "Choose going, maybe or can't go.";
       }
       setErrors(next);
-      if (next.response) document.getElementById(ids.respErr)?.closest("fieldset")?.querySelector("input")?.focus();
+      if (next.response) firstChoiceRef.current?.focus();
       else if (next.name) nameRef.current?.focus();
       else if (next.email) document.getElementById(ids.email)?.focus();
       return;
@@ -260,8 +284,14 @@ function Answer({
         body: JSON.stringify(parsed.data),
       });
       const body = (await res.json().catch(() => ({}))) as Partial<RsvpSubmitted> & { code?: string };
-      if (res.ok && body.counts) {
-        const value: Saved = { ...parsed.data, guests: parsed.data.response === "not_going" ? 0 : parsed.data.guests };
+      if (res.ok && body.counts && body.editToken) {
+        const value: Saved = {
+          name: parsed.data.name,
+          email: parsed.data.email,
+          response: parsed.data.response,
+          guests: parsed.data.response === "not_going" ? 0 : parsed.data.guests,
+          editToken: body.editToken,
+        };
         writeSaved(slug, value);
         setSaved(value);
         setEditing(false);
@@ -269,6 +299,10 @@ function Answer({
         window.requestAnimationFrame(() => doneRef.current?.focus());
       } else if (body.code === "rsvp_closed") {
         onClosed();
+      } else if (body.code === "already_answered") {
+        setErrors({
+          form: "This email has already answered. To change that answer, use the browser you first answered from, or email admin@mestnola.com.",
+        });
       } else if (body.code === "rate_limited") {
         setErrors({ form: "Too many answers have come from your network in the last hour. Try again later." });
       } else if (body.code === "validation") {
@@ -313,9 +347,10 @@ function Answer({
 
       <fieldset className="rsvp-choices mt-6" aria-describedby={errors.response ? ids.respErr : undefined}>
         <legend className="sr-only">Your answer</legend>
-        {CHOICES.map((choice) => (
+        {CHOICES.map((choice, index) => (
           <label key={choice.id} className="rsvp-choice" data-checked={response === choice.id}>
             <input
+              ref={index === 0 ? firstChoiceRef : undefined}
               type="radio"
               name="response"
               value={choice.id}
@@ -328,7 +363,7 @@ function Answer({
         ))}
       </fieldset>
       {errors.response ? (
-        <p className="field-error t-small" id={ids.respErr}>
+        <p className="field-error t-small" id={ids.respErr} role="alert">
           {errors.response}
         </p>
       ) : (
@@ -399,7 +434,8 @@ function Answer({
                 type="button"
                 className="rsvp-step"
                 aria-label="One guest fewer"
-                disabled={guests <= 0}
+                // aria-disabled, not disabled: a disabled button drops keyboard focus at the limit.
+                aria-disabled={guests <= 0}
                 onClick={() => setGuests((g) => Math.max(0, g - 1))}
               >
                 <Minus size={18} aria-hidden="true" />
@@ -411,7 +447,7 @@ function Answer({
                 type="button"
                 className="rsvp-step"
                 aria-label="One guest more"
-                disabled={guests >= MAX_RSVP_GUESTS}
+                aria-disabled={guests >= MAX_RSVP_GUESTS}
                 onClick={() => setGuests((g) => Math.min(MAX_RSVP_GUESTS, g + 1))}
               >
                 <Plus size={18} aria-hidden="true" />
