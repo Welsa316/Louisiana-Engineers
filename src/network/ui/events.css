@@ -1,0 +1,210 @@
+/* Administration, Events. */
+
+.pn-events-group-title {
+  font-size: 0.8125rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--pn-muted);
+}
+
+.pn-event-admin-list {
+  display: grid;
+  gap: 0.75rem;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.pn-event-admin-card {
+  display: grid;
+  gap: 1rem;
+}
+
+.pn-event-admin-main {
+  display: grid;
+  gap: 1rem;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.pn-event-admin-title {
+  font-size: 1.125rem;
+  font-weight: 600;
+  line-height: 1.3;
+}
+.pn-event-admin-title a {
+  color: inherit;
+  text-decoration: none;
+}
+.pn-event-admin-title a:hover {
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+.pn-event-admin-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 0.625rem;
+}
+
+.pn-event-admin-actions,
+.pn-event-link-actions,
+.pn-event-form-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+/* Going / maybe / not going, as three figures. */
+.pn-event-counts {
+  display: flex;
+  gap: 1.5rem;
+  margin: 0;
+}
+.pn-event-counts dt {
+  font-size: 0.75rem;
+  color: var(--pn-muted);
+}
+.pn-event-counts dd {
+  margin: 0;
+  font-size: 1.5rem;
+  font-weight: 300;
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+}
+.pn-event-counts-wide dd {
+  font-size: 2rem;
+}
+
+.pn-event-link {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.pn-event-close {
+  display: grid;
+  gap: 0.75rem;
+  align-items: end;
+}
+
+.pn-event-reset {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.75rem;
+  border-top: 1px solid var(--pn-line);
+  padding-top: 1rem;
+}
+
+.pn-event-email {
+  overflow-wrap: anywhere;
+}
+/* The name and email take the width; the short columns never wrap. */
+.pn-event-answers td:not(:first-child),
+.pn-event-answers th {
+  white-space: nowrap;
+}
+.pn-event-answers td:first-child {
+  width: 100%;
+  min-width: 12rem;
+}
+
+.pn-event-image {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-height: 22rem;
+  object-fit: contain;
+  border-radius: var(--pn-radius);
+  background: var(--pn-surface-2);
+}
+
+.pn-event-form-row {
+  display: grid;
+  gap: 1.25rem;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.pn-event-form-card {
+  max-width: 44rem;
+}
+
+.pn-back-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  margin-bottom: 1rem;
+  color: var(--pn-muted);
+  text-decoration: none;
+}
+.pn-back-link:hover {
+  color: var(--color-fg);
+}
+
+.pn-danger-text {
+  color: var(--pn-neg);
+}
+
+.pn-event-manage {
+  display: grid;
+  gap: 1.5rem;
+  grid-template-columns: minmax(0, 1fr);
+}
+.pn-event-manage-main,
+.pn-event-manage-side {
+  min-width: 0;
+}
+
+/* A label styled as a button that opens the file picker. */
+label.btn[aria-disabled="true"] {
+  opacity: 0.6;
+  pointer-events: none;
+}
+input[type="file"].sr-only:focus-visible + .btn,
+.btn:has(+ input[type="file"]:focus-visible) {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+
+/* Rows follow the card's own width, so the same form works full width on
+   the new-event page and in the narrow side column of an event's page. */
+.pn-event-form-card,
+.pn-event-manage .pn-card {
+  container-type: inline-size;
+}
+@container (min-width: 30rem) {
+  .pn-event-form-row {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+  .pn-event-close {
+    grid-template-columns: minmax(0, 16rem) auto;
+  }
+  .pn-event-link {
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: end;
+  }
+}
+
+@media (min-width: 48rem) {
+  .pn-event-admin-main {
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: start;
+  }
+  .pn-event-admin-card {
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+  }
+  .pn-event-admin-actions {
+    justify-content: flex-end;
+  }
+}
+
+/* Desktop: the link and answers take the width; image, details and delete sit beside them. */
+@media (min-width: 72rem) {
+  .pn-event-manage {
+    grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
+    align-items: start;
+  }
+}

@@ -409,6 +409,43 @@ Limits: 3 messages an hour and 10 a day from one network address, and 60 an hour
 
 If messages stop arriving, check the Railway logs for `[email] contact-message (outbox <id>) failed` and the Resend account behind `RESEND_API_KEY` (section 2.6), then the Cloudflare routing rule for `admin@mestnola.com`.
 
+### 3.14 Events and RSVP links
+
+Administration, Events holds every event (migration 0025). An event shows on
+the landing page's Events section while **Show on the homepage** is on:
+upcoming events soonest first, then the three most recent past ones. Each
+event has an RSVP address, `https://mestnola.com/rsvp/<link>`, that anyone
+can open and answer with a name, an email, going, maybe or can't go, and a
+guest count. No account is involved. The landing page links the address
+while it takes answers.
+
+- **Sharing:** copy the link from the event's page. Pasted into WhatsApp or
+  a message, it previews with the event's title, date, place and image.
+- **Closing:** links never close by themselves, and the event date passing
+  changes nothing. Turn **Taking RSVPs** off to close it now, or set **Stop
+  taking answers at** for a time. A closed link still shows the event and
+  says RSVPs are closed; the landing page shows the event as Closed.
+- **A link that went too far:** **Make a new link** replaces the address; the
+  old one stops working and the answers are kept.
+- **Answers:** one per email per event. The first answer leaves a private
+  token in that person's browser, and only that browser can change the
+  answer; anyone else typing the same email is told it has already
+  answered and to use their first browser or email admin@mestnola.com. To
+  change an answer for someone, remove it on the event's page and they
+  answer again. Going and maybe counts include guests. The public page
+  shows counts only; names and emails are on the event's page and in
+  **Download CSV**, and each download is recorded in the audit log
+  (`event.rsvps_exported`). One network can send 60 submissions an hour
+  to one event.
+- **Who:** events cover the whole network, so only administrators for
+  every region manage them or see who answered; a chapter administrator
+  is refused.
+- **Images:** JPEG, PNG or WebP, shrunk in the browser to 1600 px and
+  600 KB. Shown whole, never cropped, so a portrait flyer works.
+
+The first event, Hike & Canoeing on 21 November 2026, came in with migration
+0027, closed, with the group photo from MEST's own Instagram recap.
+
 ## 4. Incidents
 
 ### 4.1 Steps

@@ -2,6 +2,7 @@ import { withUser } from "./db/tx";
 import { env } from "./env";
 import { safeErrorSummary } from "./http/errors";
 import { UUID_PATTERN } from "./services/directory";
+import { rsvpEvent } from "./services/events";
 
 /**
  * Server-injected document metadata (A6, 02 section 6). `index.html` carries
@@ -135,4 +136,67 @@ export async function renderMeta(profileId: string, indexHtml: string, origin: s
     console.error("[meta] profile lookup failed", safeErrorSummary(error));
   }
   return profile ? profileHtml(indexHtml, profile, origin) : noindexHtml(indexHtml);
+}
+
+/** What an RSVP link's preview shows. */
+export interface RsvpMeta {
+  slug: string;
+  id: string;
+  title: string;
+  date: string;
+  time: string;
+  location: string;
+  imageVersion: number | null;
+}
+
+const IMAGE_DETAIL_TAGS = /[ \t]*<meta\s+property="og:image:[^"]*"[^>]*>[ \t]*\r?\n?/g;
+const RSVP_MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const RSVP_DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+
+/** "Sat, Nov 21 · 10:00 AM · City Park, New Orleans". */
+export function rsvpDescription(event: Pick<RsvpMeta, "date" | "time" | "location">): string {
+  const [y, m, d] = event.date.split("-").map(Number);
+  const weekday = RSVP_DAYS[new Date(Date.UTC(y, m - 1, d)).getUTCDay()];
+  return [`${weekday}, ${RSVP_MONTHS[m - 1]} ${d}`, event.time, event.location].filter(Boolean).join(" · ");
+}
+
+/**
+ * The index page for `/rsvp/:slug`: the event's title, date and place as
+ * the link preview (what a messaging app shows when the link is pasted),
+ * its own image when it has one, and noindex, since the link is for the
+ * people it was sent to.
+ */
+export function rsvpHtml(indexHtml: string, event: RsvpMeta, origin: string): string {
+  const base = new URL(origin).origin;
+  const title = escapeHtml(`${event.title} · RSVP · MEST`);
+  const description = escapeHtml(`${rsvpDescription(event)}. Say whether you're going.`);
+  const url = escapeHtml(`${base}/rsvp/${event.slug}`);
+  const image = escapeHtml(event.imageVersion ? `${base}/api/events/${event.id}/image?v=${event.imageVersion}` : `${base}/og.jpg`);
+  const tags = [
+    NOINDEX,
+    `<meta name="description" content="${description}" />`,
+    `<meta property="og:type" content="website" />`,
+    `<meta property="og:title" content="${escapeHtml(event.title)}" />`,
+    `<meta property="og:description" content="${description}" />`,
+    `<meta property="og:url" content="${url}" />`,
+    `<meta property="og:image" content="${image}" />`,
+  ].join("\n    ");
+  let page = indexHtml.replace(/<title>[\s\S]*?<\/title>/, () => `<title>${title}</title>`).replace(REPLACED_TAGS, "");
+  // The landing image's size and alt text describe a different picture.
+  if (event.imageVersion) page = page.replace(IMAGE_DETAIL_TAGS, "");
+  return insert(page, tags);
+}
+
+/** `index.html` for `/rsvp/:slug`: the event's preview, or the default tags with noindex. */
+export async function renderRsvpMeta(slug: string, indexHtml: string, origin: string = env.APP_ORIGIN): Promise<string> {
+  let event: RsvpMeta | null = null;
+  if (/^[A-Za-z0-9_-]{16,64}$/.test(slug)) {
+    try {
+      const found = await withUser(null, (db) => rsvpEvent(db, slug));
+      if (found) event = { slug, ...found };
+    } catch (error) {
+      console.error("[meta] rsvp lookup failed", safeErrorSummary(error));
+    }
+  }
+  return event ? rsvpHtml(indexHtml, event, origin) : noindexHtml(indexHtml);
 }

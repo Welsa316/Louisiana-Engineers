@@ -187,6 +187,9 @@ export const SCREENS: Record<Viewer, Screen[]> = {
     { path: "/network/admin/queue" },
     { path: "/network/admin/queue", press: "Review Dawud Jenkins" },
     { path: "/network/admin/members" },
+    // Events and RSVP links: the list (the first event comes from migration 0027) and a new one.
+    { path: "/network/admin/events", shows: text("Hike & Canoeing") },
+    { path: "/network/admin/events/new" },
     // Granting from the members list chooses a scope (Task 38).
     {
       path: "/network/admin/members",

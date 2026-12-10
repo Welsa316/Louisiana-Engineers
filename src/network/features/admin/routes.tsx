@@ -9,6 +9,8 @@
 import { Outlet, type RouteObject } from "react-router";
 import { NotFoundPage } from "../../app/shells";
 import { AdminNav, AuditLine, type AdminSection } from "../../ui/admin-controls";
+import { AdminEventDetail } from "./AdminEventDetail";
+import { AdminEvents, NewEvent } from "./AdminEvents";
 import { Admins } from "./Admins";
 import { Approvals } from "./Approvals";
 import { Members } from "./Members";
@@ -29,6 +31,7 @@ function AdminLayout() {
   const sections: AdminSection[] = [
     { to: "/admin", label: "Overview", end: true },
     { to: "/admin/queue", label: "Approval queue", count: waiting },
+    { to: "/admin/events", label: "Events" },
     { to: "/admin/photos", label: "Photos", count: photos },
     { to: "/admin/members", label: "Members" },
     { to: "/admin/vocabulary", label: "Vocabulary", count: proposed },
@@ -56,6 +59,9 @@ export const adminRoutes: RouteObject[] = [
       { index: true, element: <Overview /> },
       { path: "queue", element: <Approvals /> },
       { path: "queue/:reviewId", element: <Approvals /> },
+      { path: "events", element: <AdminEvents /> },
+      { path: "events/new", element: <NewEvent /> },
+      { path: "events/:eventId", element: <AdminEventDetail /> },
       { path: "photos", element: <Photos /> },
       { path: "members", element: <Members /> },
       { path: "vocabulary", element: <Vocabulary /> },
