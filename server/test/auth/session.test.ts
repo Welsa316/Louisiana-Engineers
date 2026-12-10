@@ -118,6 +118,7 @@ describe("sessions", () => {
     expect(body).toEqual({
       user: {
         id: userId,
+        firstName: null,
         kind: null,
         approvalState: "pending",
         isAdmin: false,

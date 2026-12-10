@@ -1,5 +1,6 @@
 /**
- * Settings, Account (03 section 10; 02 section 8): a copy of your data, and
+ * Settings, Account (03 section 10; 02 section 8): signing in and out
+ * (a link to change the password, Sign out), a copy of your data, and
  * deleting the account. Deleting asks the member to type their first name
  * (step 1), then `POST /api/me/deletion` hides the profile at once, closes
  * waiting requests and starts the 14-day grace period; the session then
@@ -8,9 +9,11 @@
 
 import { useId, useState, type FormEvent } from "react";
 import { useNavigate } from "react-router";
-import { Download } from "lucide-react";
+import { Download, KeyRound } from "lucide-react";
 import { confirmsDeletion, DELETION_FALLBACK_WORD } from "@shared/schemas/account";
 import { limits } from "@shared/limits";
+import { SignOutAction } from "../auth/shared";
+import { api, isApiError } from "../../lib/api";
 import { useMeta } from "../../lib/meta";
 import { Card, Input, Notice, PageHead } from "../../ui/ui";
 import { settingsErrorText, useOwnProfile } from "./api";
@@ -25,7 +28,7 @@ export function AccountSettings() {
       <PageHead
         kicker="Account"
         title="Your data and your account."
-        lead="Take a copy of what MEST Network holds about you, or delete your account."
+        lead="Change your password or sign out, take a copy of what MEST Network holds about you, or delete your account."
       />
       {profile.error ? (
         <div role="alert" className="mt-8">
@@ -36,6 +39,7 @@ export function AccountSettings() {
       ) : (
         <div className="pn-split mt-8">
           <div className="grid grid-cols-1 gap-6 min-w-0">
+            <SignInCard />
             <ExportCard />
             <DeleteCard firstName={profile.data.firstName} />
           </div>
@@ -60,6 +64,53 @@ export function AccountSettings() {
         </div>
       )}
     </>
+  );
+}
+
+/**
+ * Changing the password goes through the same emailed link as a forgotten
+ * one, sent to the account's own address (`POST /api/auth/password-link`),
+ * so a borrowed session cannot change the password on its own.
+ */
+function SignInCard() {
+  const [link, setLink] = useState<"idle" | "busy" | "sent" | "limited" | "failed">("idle");
+  const sendLink = async () => {
+    setLink("busy");
+    try {
+      await api("/auth/password-link", { method: "POST", body: {} });
+      setLink("sent");
+    } catch (error) {
+      setLink(isApiError(error, "rate_limited") ? "limited" : "failed");
+    }
+  };
+  return (
+    <Card title="Signing in">
+      <p className="t-small text-fg-2">
+        To change your password, we email a link to the address you sign in with. It works once, for 60 minutes. Signed
+        in with Google? The same link lets you add a password.
+      </p>
+      <div className="mt-5 flex flex-wrap items-center gap-3">
+        <button type="button" className="btn btn-outline btn-sm" disabled={link === "busy"} onClick={sendLink}>
+          <KeyRound size={16} aria-hidden="true" />
+          {link === "sent" ? "Send another link" : "Email me a link to change my password"}
+        </button>
+        <SignOutAction className="btn btn-ghost btn-sm" />
+      </div>
+      <div aria-live="polite" className="mt-4 empty:hidden">
+        {link === "sent" ? <Notice tone="ok">The link is on its way to your sign-in address.</Notice> : null}
+        {link === "limited" ? <Notice tone="warn">Too many links were sent in the last hour. Try again later.</Notice> : null}
+        {link === "failed" ? (
+          <Notice tone="warn">We could not send the link. Check your connection and try again.</Notice>
+        ) : null}
+      </div>
+      <p className="t-small text-fg-2 mt-4">
+        To sign in with a different email address, contact the MEST organizers through the{" "}
+        <a className="link" href="/contact">
+          contact page
+        </a>
+        ; changing it yourself is not available yet.
+      </p>
+    </Card>
   );
 }
 
