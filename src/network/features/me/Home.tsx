@@ -191,8 +191,30 @@ function nextStep(user: SessionUser, state: ApprovalState): Step {
 }
 
 /** Mentorship at a glance: a mentor's waiting requests, or the requests a member sent. */
-function MentorshipCard({ user }: { user: SessionUser }) {
-  return isMentor(user) ? <MentorMentorshipCard /> : <MenteeMentorshipCard />;
+function MentorshipCard({ user, state }: { user: SessionUser; state: ApprovalState }) {
+  if (!isMentor(user)) return <MenteeMentorshipCard />;
+  return state === "approved" ? <MentorMentorshipCard /> : <PendingMentorCard state={state} />;
+}
+
+/**
+ * A mentor whose profile is not approved yet: requests cannot reach them
+ * (only listed mentors can be asked), so an empty "0 of 3" inbox would only
+ * mislead. Says what happens next instead.
+ */
+function PendingMentorCard({ state }: { state: ApprovalState }) {
+  return (
+    <Card title="Mentoring">
+      <p className="t-body">
+        {state === "declined"
+          ? "Your profile was not approved, so students cannot send you requests. Update it and resubmit to start mentoring."
+          : "Students can send you requests once a MEST administrator approves your profile and it is listed. You get an email when that happens."}
+      </p>
+      <Link to="/settings/mentorship" className="link t-small inline-flex mt-4">
+        Review your mentorship offer
+        <ArrowRight size={14} aria-hidden="true" />
+      </Link>
+    </Card>
+  );
 }
 
 /**
@@ -241,7 +263,7 @@ function MentorMentorshipCard() {
             <ArrowRight size={14} aria-hidden="true" />
           </Link>
           <Link to="/me/requests" className="link t-small inline-flex">
-            My requests
+            Requests I sent
             <ArrowRight size={14} aria-hidden="true" />
           </Link>
         </div>
@@ -345,7 +367,7 @@ export function Home() {
               <ArrowRight size={15} aria-hidden="true" />
             </Link>
           </Card>
-          <MentorshipCard user={user} />
+          <MentorshipCard user={user} state={state} />
         </div>
       </div>
     </>

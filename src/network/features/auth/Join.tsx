@@ -22,13 +22,13 @@ import { GoogleSignIn, SignedInPanel } from "./shared";
 const PATHS: { kind: ProfileKind; title: string; note: string }[] = [
   {
     kind: "student",
-    title: "I am a student or early in my career",
+    title: "I am a student or early in my career: I want a mentor",
     note: "Create a short profile, say what you are working toward, and start finding mentors. About three minutes.",
   },
   {
     kind: "professional",
-    title: "I am a working professional",
-    note: "List your discipline and expertise, choose how visible and reachable you are, and offer mentorship if you like. About eight minutes, then a MEST administrator reviews it before it is listed.",
+    title: "I am a working professional: I want to mentor or be listed",
+    note: "List your discipline and expertise, choose how visible and reachable you are, and choose Mentorship to take requests from students. About eight minutes, then a MEST administrator reviews it before it is listed.",
   },
 ];
 

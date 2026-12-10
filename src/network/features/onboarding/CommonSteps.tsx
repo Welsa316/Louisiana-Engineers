@@ -60,7 +60,7 @@ export function WhoStep({
     <>
       <StepHeading
         headingRef={headingRef}
-        lead="Students take about three minutes and professionals about eight. Your answers are saved on this device as you go, so you can stop and come back."
+        lead="Students take about three minutes and professionals about eight. Your answers are saved on this device as you go, so you can stop and come back; signing out clears them."
       >
         {lockKind ? "Submit your profile again." : "Tell us who you are."}
       </StepHeading>
