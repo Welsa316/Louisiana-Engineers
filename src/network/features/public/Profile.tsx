@@ -10,6 +10,7 @@
  * value outside the Contact section, which only members can fill.
  */
 
+import { useInAppShell } from "../../app/in-app";
 import { useId, type ReactNode } from "react";
 import { Link, useLocation, useParams } from "react-router";
 import { ArrowLeft, Briefcase, CalendarDays, Clock, GraduationCap, MapPin, ShieldCheck } from "lucide-react";
@@ -66,7 +67,8 @@ function Back({ mode }: { mode: DirectoryMode }) {
 }
 
 function Frame({ mode, children }: { mode: DirectoryMode; children: ReactNode }) {
-  return <div className={mode === "discover" ? "pb-12" : "shell pb-24"}>{children}</div>;
+  const inApp = useInAppShell();
+  return <div className={mode === "discover" || inApp ? "pb-12" : "shell pb-24"}>{children}</div>;
 }
 
 function MembersOnly({ mode }: { mode: DirectoryMode }) {

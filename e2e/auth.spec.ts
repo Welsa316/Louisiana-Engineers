@@ -80,7 +80,7 @@ async function signInWith(page: Page, email: string, password: string) {
 async function signOutFromSignIn(page: Page) {
   await page.goto("/network/signin");
   await expect(page.getByText("You are signed in.")).toBeVisible();
-  await page.getByRole("button", { name: "Sign out" }).click();
+  await page.getByRole("main").getByRole("button", { name: "Sign out" }).click();
   await expect(page.getByRole("button", { name: "Sign in", exact: true })).toBeVisible();
   expect(await (await page.request.get("/api/auth/me")).json()).toEqual({ user: null });
 }

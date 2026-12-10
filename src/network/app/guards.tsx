@@ -6,7 +6,7 @@
 
 import type { ReactNode } from "react";
 import { Navigate, useLocation } from "react-router";
-import { useSession } from "../lib/session";
+import { justSignedOut, useSession } from "../lib/session";
 import { NotFoundPage } from "./shells";
 
 /** Shown while the session is read, so a guarded page never flashes its redirect. */
@@ -27,7 +27,10 @@ export function RequireMember({ children }: { children: ReactNode }) {
   const { user, status } = useSession();
   const location = useLocation();
   if (status === "loading") return <SessionPending />;
-  if (!user) return <Navigate to="/signin" replace state={{ from: `${location.pathname}${location.search}` }} />;
+  if (!user) {
+    if (justSignedOut()) return <Navigate to="/" replace state={{ signedOut: true }} />;
+    return <Navigate to="/signin" replace state={{ from: `${location.pathname}${location.search}` }} />;
+  }
   if (user.hasDeletionScheduled) return <Navigate to="/scheduled-for-deletion" replace />;
   return <>{children}</>;
 }

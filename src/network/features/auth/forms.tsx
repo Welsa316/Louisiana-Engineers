@@ -56,15 +56,31 @@ export function routerPath(redirect: SignInRedirect): string {
 }
 
 /**
+ * The page a member was sent to sign in from (router state `from`, set by
+ * the guards and by "Sign in to request mentorship"), if it is a path inside
+ * the network. Anything else, including the auth pages themselves, is ignored.
+ */
+export function returnPath(state: unknown): string | null {
+  const from = typeof state === "object" && state !== null ? (state as { from?: unknown }).from : undefined;
+  if (typeof from !== "string" || !from.startsWith("/") || from.startsWith("//") || from.includes("\\")) return null;
+  const path = from.split(/[?#]/)[0];
+  if (["/signin", "/join", "/check-email", "/forgot-password", "/set-password"].includes(path)) return null;
+  return from;
+}
+
+/**
  * Finishes a sign-in the server has accepted: drops every cached answer from
  * before (another account may have been signed in on this browser), reads
- * the new session so the guards see it, then goes to the landing page.
+ * the new session so the guards see it, then goes to the landing page. When
+ * the server lands an ordinary member on Home and they came from a page
+ * (`from`), they go back to that page instead; onboarding, the deletion
+ * screen and the admin landing always win.
  */
-export function useFinishSignIn(): (redirect: SignInRedirect) => Promise<void> {
+export function useFinishSignIn(): (redirect: SignInRedirect, from?: string | null) => Promise<void> {
   const client = useQueryClient();
   const navigate = useNavigate();
   return useCallback(
-    async (redirect: SignInRedirect) => {
+    async (redirect: SignInRedirect, from?: string | null) => {
       const sessionHash = hashKey(queryKeys.session);
       client.removeQueries({ predicate: (query) => query.queryHash !== sessionHash });
       await client.fetchQuery({
@@ -72,7 +88,7 @@ export function useFinishSignIn(): (redirect: SignInRedirect) => Promise<void> {
         queryFn: () => api<MeResponse>("/auth/me"),
         staleTime: 0,
       });
-      navigate(routerPath(redirect), { replace: true });
+      navigate(redirect === "/network/me" && from ? from : routerPath(redirect), { replace: true });
     },
     [client, navigate],
   );

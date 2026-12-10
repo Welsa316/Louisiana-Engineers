@@ -5,7 +5,7 @@
  */
 
 import { useState, type MouseEvent, type ReactNode } from "react";
-import { Link } from "react-router";
+import { Link, useNavigate } from "react-router";
 import { ArrowUpRight, LogOut, ShieldCheck } from "lucide-react";
 import type { SessionUser } from "@shared/types/auth";
 import { usePublicConfig, useSignOut } from "../../lib/session";
@@ -68,12 +68,36 @@ export function GoogleSignIn({ beforeLeave }: { beforeLeave?: () => boolean }) {
   );
 }
 
+/** Router state the network home reads to say "You are signed out." */
+export interface SignedOutState {
+  signedOut: true;
+}
+
+export function isSignedOutState(state: unknown): state is SignedOutState {
+  return typeof state === "object" && state !== null && (state as { signedOut?: unknown }).signedOut === true;
+}
+
 /**
- * Signs out and forgets the cached session, so the page re-renders as a
- * visitor. A failed request leaves the person signed in and says so.
+ * The one Sign out control, used in the app rail, the phone menus, the
+ * public header and the signed-in panels. It ends the session, goes to the
+ * network home (which says "You are signed out"), then forgets the cached
+ * session. A failed request leaves the person signed in and says so.
+ *
+ * The label sits in a span so the narrow rail can hide it; `aria-label`
+ * and `title` keep the icon-only button named and explained.
  */
-export function SignOutAction({ className = "btn btn-ghost" }: { className?: string }) {
+export function SignOutAction({
+  className = "btn btn-ghost",
+  onDone,
+  stay = false,
+}: {
+  className?: string;
+  onDone?: () => void;
+  /** Stay on this (public) page, as the Sign in and Join panels do: the next step is signing in as someone else. */
+  stay?: boolean;
+}) {
   const signOut = useSignOut();
+  const navigate = useNavigate();
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
   return (
@@ -82,11 +106,18 @@ export function SignOutAction({ className = "btn btn-ghost" }: { className?: str
         type="button"
         className={className}
         disabled={busy}
+        aria-label="Sign out"
+        title="Sign out"
         onClick={async () => {
           setBusy(true);
           setFailed(false);
           try {
-            await signOut();
+            await signOut(async () => {
+              onDone?.();
+              if (stay) return;
+              const state: SignedOutState = { signedOut: true };
+              await navigate("/", { state });
+            });
           } catch {
             setFailed(true);
           } finally {
@@ -95,7 +126,7 @@ export function SignOutAction({ className = "btn btn-ghost" }: { className?: str
         }}
       >
         <LogOut size={16} aria-hidden="true" />
-        Sign out
+        <span>Sign out</span>
       </button>
       {failed ? (
         <p role="alert" className="t-small text-fg-2 basis-full">
@@ -122,7 +153,7 @@ export function SignedInPanel({ user }: { user: SessionUser }) {
           {label}
           <ArrowUpRight size={16} aria-hidden="true" />
         </Link>
-        <SignOutAction />
+        <SignOutAction stay />
       </div>
     </div>
   );

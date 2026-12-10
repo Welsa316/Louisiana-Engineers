@@ -9,13 +9,15 @@
  */
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router";
-import { ArrowUpRight, LogOut, Menu as MenuIcon, UserRound } from "lucide-react";
+import { Link, NavLink, Outlet, useLocation } from "react-router";
+import { ArrowUpRight, Menu as MenuIcon, UserRound } from "lucide-react";
 import type { SessionUser } from "@shared/types/auth";
 import { LogoLetters, LogoMark } from "../../components/Logo";
+import { accountPath, isSignedOutState, SignOutAction } from "../features/auth/shared";
 import { useMeta } from "../lib/meta";
-import { useSession, useSignOut } from "../lib/session";
-import { Empty, Sheet } from "../ui/ui";
+import { useSession } from "../lib/session";
+import { Empty, Notice, Sheet } from "../ui/ui";
+import { InAppShell } from "./in-app";
 import { navFor, type NavBadges, type NavItem } from "./nav";
 import { WhatsAppButton } from "../../components/WhatsAppButton";
 import { whatsappGroup } from "../../content/site";
@@ -40,56 +42,24 @@ function useFocusMainOnNavigate(): void {
   }, [pathname]);
 }
 
-function SignOutButton({ className, onDone }: { className: string; onDone?: () => void }) {
-  const signOut = useSignOut();
-  const navigate = useNavigate();
-  const [busy, setBusy] = useState(false);
-  const [failed, setFailed] = useState(false);
-  return (
-    <>
-    <button
-      type="button"
-      className={className}
-      disabled={busy}
-      onClick={async () => {
-        setBusy(true);
-        try {
-          await signOut();
-          onDone?.();
-          navigate("/");
-        } catch {
-          // The server session is still valid, so stay signed in and say so.
-          setFailed(true);
-        } finally {
-          setBusy(false);
-        }
-      }}
-    >
-      <LogOut size={16} aria-hidden="true" />
-      <span>Sign out</span>
-    </button>
-    {failed ? (
-      <p role="alert" className="t-small text-fg-2">
-        Sign-out did not go through. Check your connection and try again.
-      </p>
-    ) : null}
-    </>
-  );
+/** The menu sheet's first line: who is signed in, by first name once onboarding has one. */
+function signedInAs(user: SessionUser): string {
+  return user.firstName ? `Signed in as ${user.firstName}` : "You are signed in";
 }
 
-/** Where "my account" leads: onboarding until it is finished, then Home. */
-function accountPath(user: SessionUser): string {
-  if (user.hasDeletionScheduled) return "/scheduled-for-deletion";
-  return user.kind === null ? "/onboarding" : "/me";
+/** "Amira" when the profile has a first name, otherwise what kind of member they are. */
+function displayName(user: SessionUser): string {
+  return user.firstName ?? kindLabel(user);
 }
 
 /* ---------- Public shell ---------- */
 
+/* The desktop header carries a Join button, so its nav leaves Join out; the phone sheet lists it. */
 const PUBLIC_NAV = [
   { to: "/directory", label: "Directory" },
   { to: "/mentorship", label: "Mentorship" },
-  { to: "/join", label: "Join the network" },
 ];
+const JOIN_NAV = { to: "/join", label: "Join the network" };
 
 const FOOTER_NAV = [
   { to: "/directory", label: "Directory" },
@@ -104,10 +74,11 @@ export function PublicShell({ children, headerSlot }: { children: ReactNode; hea
   const [menuOpen, setMenuOpen] = useState(false);
   const closeMenu = () => setMenuOpen(false);
   // "Join the network" means nothing to someone already signed in.
-  const publicNav = user ? PUBLIC_NAV.filter((item) => item.to !== "/join") : PUBLIC_NAV;
+  const menuNav = user ? PUBLIC_NAV : [...PUBLIC_NAV, JOIN_NAV];
   // No "Finish signing up" button on the onboarding page itself: it would
   // point at the current page (and it crowds the phone header there).
-  const { pathname } = useLocation();
+  const { pathname, state } = useLocation();
+  const signedOut = !user && isSignedOutState(state);
   const onAccountPage = user ? pathname === accountPath(user) || pathname.startsWith(`${accountPath(user)}/`) : false;
 
   return (
@@ -124,7 +95,7 @@ export function PublicShell({ children, headerSlot }: { children: ReactNode; hea
             </Link>
           </div>
           <nav aria-label="Network" className="nav-links">
-            {publicNav.map((item) => (
+            {PUBLIC_NAV.map((item) => (
               <NavLink key={item.to} to={item.to} className="nav-link">
                 {item.label}
               </NavLink>
@@ -132,11 +103,16 @@ export function PublicShell({ children, headerSlot }: { children: ReactNode; hea
           </nav>
           <div className="pn-header-actions">
             {headerSlot}
-            {status === "loading" || onAccountPage ? null : user ? (
-              <Link to={accountPath(user)} className="btn btn-outline pn-header-account">
-                {user.kind === null ? "Finish signing up" : "My dashboard"}
-                <ArrowUpRight size={15} aria-hidden="true" />
-              </Link>
+            {status === "loading" ? null : user ? (
+              <>
+                {onAccountPage ? null : (
+                  <Link to={accountPath(user)} className="btn btn-outline pn-header-account">
+                    {user.kind === null ? "Finish signing up" : "My dashboard"}
+                    <ArrowUpRight size={15} aria-hidden="true" />
+                  </Link>
+                )}
+                <SignOutAction className="nav-link pn-header-signout" />
+              </>
             ) : (
               <>
                 <NavLink to="/signin" className="nav-link hidden md:inline-flex">
@@ -162,6 +138,7 @@ export function PublicShell({ children, headerSlot }: { children: ReactNode; hea
         </div>
       </header>
       <Sheet open={menuOpen} onClose={closeMenu} title="Menu">
+        {user ? <p className="pn-menu-who t-small text-fg-2">{signedInAs(user)}</p> : null}
         <nav aria-label="Network menu" className="pn-menu-list">
           {/* On phones the header has room for the logo and the menu only, so the account link lives here. */}
           {user && !onAccountPage ? (
@@ -169,7 +146,7 @@ export function PublicShell({ children, headerSlot }: { children: ReactNode; hea
               {user.kind === null ? "Finish signing up" : "My dashboard"}
             </Link>
           ) : null}
-          {publicNav.map((item) => (
+          {menuNav.map((item) => (
             <NavLink key={item.to} to={item.to} className="pn-menu-link" onClick={closeMenu}>
               {item.label}
             </NavLink>
@@ -188,9 +165,15 @@ export function PublicShell({ children, headerSlot }: { children: ReactNode; hea
               <span className="sr-only"> (opens in a new tab)</span>
             </a>
           ) : null}
+          {user ? <SignOutAction className="pn-menu-link" onDone={closeMenu} /> : null}
         </nav>
       </Sheet>
       <main id="main" tabIndex={-1}>
+        {signedOut ? (
+          <div className="shell pt-6" role="status">
+            <Notice tone="ok">You are signed out.</Notice>
+          </div>
+        ) : null}
         {children}
       </main>
       <footer className="border-t border-[var(--pn-line)] pb-16">
@@ -260,12 +243,14 @@ export function AppShell({
   // types honest if it is ever mounted elsewhere.
   if (!user) return null;
   const nav = navFor(user);
+  const home = accountPath(user);
 
   return (
+    <InAppShell.Provider value={true}>
     <div className="pn-app">
       <aside className="pn-rail" aria-label="Network">
         <div className="pn-rail-brand">
-          <Link to="/" className="wordmark" aria-label="MEST Network home">
+          <Link to={home} className="wordmark" aria-label="MEST Network, your home">
             <LogoMark className="wordmark-mark" />
             <LogoLetters className="wordmark-letters" />
           </Link>
@@ -275,8 +260,10 @@ export function AppShell({
             <UserRound size={18} />
           </span>
           <div className="min-w-0">
-            <div className="pn-rail-user-name truncate">{kindLabel(user)}</div>
-            <div className="pn-rail-user-role">{statusLine(user)}</div>
+            <div className="pn-rail-user-name truncate">{displayName(user)}</div>
+            <div className="pn-rail-user-role">
+              {user.firstName ? `${kindLabel(user)} · ${statusLine(user)}` : statusLine(user)}
+            </div>
           </div>
         </div>
         <nav aria-label="Sections">
@@ -290,7 +277,7 @@ export function AppShell({
           ))}
         </nav>
         <div className="pn-rail-foot">
-          <SignOutButton className="btn btn-ghost btn-sm justify-start" />
+          <SignOutAction className="btn btn-ghost btn-sm justify-start" />
         </div>
       </aside>
 
@@ -299,11 +286,11 @@ export function AppShell({
             mounts once: the logo and label are phone-only, and with no slot
             the row is phone-only too. */}
         <div className={headerSlot ? "pn-main-head" : "pn-main-head md:hidden"} data-testid="app-head">
-          <Link to="/" className="wordmark md:hidden" aria-label="MEST Network home">
+          <Link to={home} className="wordmark md:hidden" aria-label="MEST Network, your home">
             <LogoMark className="wordmark-mark" />
           </Link>
           <div className="flex items-center gap-3">
-            <span className="t-small text-fg-2 md:hidden">{kindLabel(user)}</span>
+            <span className="t-small text-fg-2 md:hidden truncate max-w-[12rem]">{displayName(user)}</span>
             {headerSlot}
           </div>
         </div>
@@ -330,6 +317,7 @@ export function AppShell({
       </nav>
 
       <Sheet open={menuOpen} onClose={closeMenu} title="Menu">
+        <p className="pn-menu-who t-small text-fg-2">{signedInAs(user)}</p>
         <nav aria-label="More sections" className="pn-menu-list">
           {nav.menu.map((item) => (
             <NavLink key={item.id} to={item.to} end={item.end} className="pn-menu-link" onClick={closeMenu}>
@@ -338,10 +326,11 @@ export function AppShell({
               {badges[item.id] ? <span className="pn-rail-count">{badges[item.id]}</span> : null}
             </NavLink>
           ))}
-          <SignOutButton className="pn-menu-link" onDone={closeMenu} />
+          <SignOutAction className="pn-menu-link" onDone={closeMenu} />
         </nav>
       </Sheet>
     </div>
+    </InAppShell.Provider>
   );
 }
 
@@ -379,8 +368,8 @@ export function NotFoundPage({ inApp = false }: { inApp?: boolean }) {
       <Empty
         title="There is nothing at this address."
         action={
-          <Link to="/" className="btn btn-outline btn-sm">
-            Network home
+          <Link to={inApp ? "/me" : "/"} className="btn btn-outline btn-sm">
+            {inApp ? "Home" : "Network home"}
           </Link>
         }
       >

@@ -90,6 +90,16 @@
   align-items: center;
   gap: 0.75rem;
 }
+.pn-header-signout {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-left: 0.5rem;
+  color: var(--color-fg-2);
+}
+.pn-header-signout:hover {
+  color: var(--color-fg);
+}
 
 /* ------------------------------------------------------------------ */
 /* Application shell: rail on desktop, labelled bottom bar on phones.   */
@@ -195,7 +205,17 @@
   font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
+/* The sections scroll inside the rail, so Sign out at its foot stays on
+   screen however short the window is (a 1366x768 laptop gives ~650px). */
+.pn-rail > nav {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
 .pn-rail-foot {
+  flex-shrink: 0;
   margin-top: auto;
   padding: 1rem 0.5rem 0;
   border-top: 1px solid var(--pn-line);
@@ -1539,6 +1559,11 @@
   display: flex;
   flex-direction: column;
   max-height: 88dvh;
+  /* The last item (often Sign out) clears the iPhone home indicator. */
+  padding-bottom: env(safe-area-inset-bottom);
+}
+.pn-menu-who {
+  padding: 0 0.75rem 0.75rem;
 }
 .pn-sheet-handle {
   width: 2.5rem;
@@ -2371,8 +2396,9 @@
   .pn-header-actions {
     gap: 0.25rem;
   }
-  /* The signed-in account link moves into the menu sheet on phones. */
-  .pn-header-account {
+  /* The signed-in account link and Sign out move into the menu sheet on phones. */
+  .pn-header-account,
+  .pn-header-signout {
     display: none;
   }
   /* The narrowest phones (320px) need the room between logo and actions. */
