@@ -11,6 +11,9 @@
   /* Height of a fixed bar above the page; none in the app (kept for the offsets that read it). */
   --pn-bar-h: 0px;
   --pn-rail-w: 15.5rem;
+  /* The phone tab bar's height above the safe area, border included; things
+     that sit on top of it (the profile action bar) read it. */
+  --pn-tabbar-h: 3.75rem;
   --pn-surface-1: var(--color-panel);
   --pn-surface-2: color-mix(in srgb, var(--color-fg) 4%, var(--color-panel));
   --pn-surface-3: color-mix(in srgb, var(--color-fg) 8%, var(--color-panel));
@@ -2086,6 +2089,7 @@
     display: grid;
     grid-auto-flow: column;
     grid-auto-columns: 1fr;
+    height: calc(var(--pn-tabbar-h) + env(safe-area-inset-bottom));
     padding-bottom: env(safe-area-inset-bottom);
     background: color-mix(in srgb, var(--color-bg) 92%, transparent);
     backdrop-filter: blur(12px);

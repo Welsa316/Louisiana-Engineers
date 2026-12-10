@@ -98,10 +98,11 @@ test.describe("sign out from anywhere", () => {
 
 test.describe("sign in returns you", () => {
   test("signing in from a mentor's profile goes back to that profile", async ({ page, browser, baseURL }, testInfo) => {
-    // A seeded student with a password, set through the emailed link as a person would.
-    const email = seedEmail("hamza-ali");
+    // A fresh student each run (the emailed-link limit is per address and
+    // per hour), with a password set through the link and onboarding done.
+    const email = `return-${testInfo.project.name}-${Date.now()}@example.test`;
     const password = "levee walk at sunrise";
-    const headers = { Origin: baseURL ?? "", "X-Forwarded-For": `198.51.100.${testInfo.project.name === "mobile-375" ? 61 : 62}` };
+    const headers = { Origin: baseURL ?? "", "X-Forwarded-For": `198.51.100.${Math.floor(Math.random() * 200) + 20}` };
     const setup = await browser.newContext({ baseURL: baseURL ?? undefined });
     try {
       expect((await setup.request.post("/api/auth/register", { data: { email }, headers })).status()).toBe(202);
@@ -109,6 +110,23 @@ test.describe("sign in returns you", () => {
       const { link } = (await linkRes.json()) as { link: string };
       const token = new URLSearchParams(new URL(link).hash.slice(1)).get("token") ?? new URL(link).searchParams.get("token");
       expect((await setup.request.post("/api/auth/password", { data: { token, password }, headers })).ok()).toBe(true);
+      const onboarded = await setup.request.post("/api/me/onboarding", {
+        headers,
+        data: {
+          kind: "student",
+          acceptMission: true,
+          firstName: "Return",
+          lastName: "Check",
+          location: "Kenner, LA",
+          program: "BS Civil Engineering, junior",
+          level: "undergrad",
+          institution: "A Louisiana research university",
+          goals: "Find a coastal internship and understand the path to a license.",
+          interests: ["Hydraulics"],
+          topicsNeeded: ["internships-and-first-jobs"],
+        },
+      });
+      expect(onboarded.ok()).toBe(true);
     } finally {
       await setup.close();
     }
