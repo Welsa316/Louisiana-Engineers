@@ -548,6 +548,14 @@
   display: grid;
   gap: 1.25rem;
 }
+.menu-signin {
+  justify-self: start;
+  padding-block: 0.625rem;
+  font-weight: 500;
+  text-decoration: underline;
+  text-underline-offset: 0.25em;
+  text-decoration-color: color-mix(in srgb, currentColor 40%, transparent);
+}
 
 /* ------------------------------------------------------------------ */
 /* Hero: a full-bleed night photograph opened through a star aperture,  */
@@ -1381,6 +1389,7 @@
 /* ------------------------------------------------------------------ */
 @media (max-width: 47.99rem) {
   .nav-links,
+  .header-signin,
   .header .btn-outline {
     display: none;
   }
