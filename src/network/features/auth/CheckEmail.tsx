@@ -93,9 +93,15 @@ export function CheckEmail() {
           <Link to={reset ? "/forgot-password" : "/join"} className="link">
             {email ? "Use a different address" : reset ? "Ask for a new link" : "Join the network"}
           </Link>
-          <Link to="/signin" className="link link-quiet">
-            Back to sign in
-          </Link>
+          {reset ? (
+            <Link to="/signin" className="link link-quiet">
+              Back to sign in
+            </Link>
+          ) : (
+            <Link to="/signin" className="link link-quiet">
+              Already set a password? Sign in
+            </Link>
+          )}
         </div>
 
         <div aria-live="polite" className="mt-6">

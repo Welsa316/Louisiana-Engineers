@@ -246,7 +246,8 @@ test.describe("profile", () => {
     await signIn(page, "dawud-jenkins");
     await page.goto(`/network/directory/${DAWUD}`);
     await expect(page.getByRole("heading", { level: 1, name: /Dawud Jenkins/ })).toBeVisible();
-    await expect(page.getByText("Waiting for review", { exact: false }).first()).toBeVisible();
+    // The banner in the page; on wide screens the rail says it too.
+    await expect(page.getByRole("main").getByText("Waiting for review", { exact: false }).first()).toBeVisible();
 
     const visitor = await browser.newContext({ baseURL: baseURL ?? undefined });
     try {

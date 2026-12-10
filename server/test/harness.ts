@@ -106,9 +106,23 @@ export function testApp<E extends Env, S extends Schema, B extends string>(subAp
  * `app.user_id` set to `userId` (empty for an anonymous visitor), the same
  * shape as the API's `withUser`. Commits on success, rolls back on throw.
  */
-export async function asUser<T>(
+export function asUser<T>(pool: Pool, userId: string | null, fn: (client: PoolClient) => Promise<T>): Promise<T> {
+  return asRequest(pool, userId, false, fn);
+}
+
+/**
+ * `asUser` from the admin screens, the shape of the API's `withAdmin`:
+ * `app.admin_context` is on, so an administrator's wider reads apply
+ * (migration 0028). Everywhere else an administrator reads as a member.
+ */
+export function asAdmin<T>(pool: Pool, userId: string, fn: (client: PoolClient) => Promise<T>): Promise<T> {
+  return asRequest(pool, userId, true, fn);
+}
+
+async function asRequest<T>(
   pool: Pool,
   userId: string | null,
+  admin: boolean,
   fn: (client: PoolClient) => Promise<T>,
 ): Promise<T> {
   // Log in as mest_request, as the API does; an owner pool maps to its
@@ -119,6 +133,7 @@ export async function asUser<T>(
     try {
       await client.query("SET LOCAL ROLE app_user");
       await client.query("SELECT set_config('app.user_id', $1, true)", [userId ?? ""]);
+      if (admin) await client.query("SELECT set_config('app.admin_context', 'on', true)");
       const result = await fn(client);
       await client.query("COMMIT");
       return result;

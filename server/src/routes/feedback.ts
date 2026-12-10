@@ -3,7 +3,7 @@ import { leaveFeedbackSchema } from "@shared/schemas/feedback";
 import { pageQuerySchema } from "@shared/schemas/common";
 import type { AdminFeedbackResponse, FeedbackResponse } from "@shared/types/feedback";
 import { requireAdmin, requireMember, requireUser, userIdOf } from "../auth/middleware";
-import { withUser } from "../db/tx";
+import { withAdmin, withUser } from "../db/tx";
 import { AppError, domainErrorCode } from "../http/errors";
 import { validate } from "../http/validate";
 import { getFeedback, leaveFeedback, listFeedbackComments } from "../services/feedback";
@@ -64,7 +64,7 @@ export function createAdminFeedbackRoutes(): Hono {
 
   app.get("/feedback", validate(pageQuerySchema, "query"), async (c) => {
     const page = c.req.valid("query");
-    const list = await withUser(userIdOf(c), (db) => listFeedbackComments(db, page));
+    const list = await withAdmin(userIdOf(c), (db) => listFeedbackComments(db, page));
     c.header("Cache-Control", "no-store");
     return c.json<AdminFeedbackResponse>(list);
   });

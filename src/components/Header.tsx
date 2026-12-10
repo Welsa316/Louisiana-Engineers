@@ -3,7 +3,38 @@ import { ArrowUpRight, Menu, X } from "lucide-react";
 import { Wordmark } from "./Logo";
 import { hrefFrom, isSectionLink, navigation } from "../content/site";
 
+/** The network account as `/api/auth/me` reports it; `undefined` while it loads. */
+type NetworkAccount = { kind: string | null; hasDeletionScheduled: boolean } | null;
+
+/**
+ * Whether someone is signed in to the MEST Network, so the main site offers
+ * their dashboard instead of "Join". Any failure reads as signed out.
+ */
+function useNetworkAccount(): NetworkAccount | undefined {
+  const [account, setAccount] = useState<NetworkAccount | undefined>(undefined);
+  useEffect(() => {
+    const controller = new AbortController();
+    fetch("/api/auth/me", { credentials: "same-origin", headers: { Accept: "application/json" }, signal: controller.signal })
+      .then((res) => (res.ok ? (res.json() as Promise<{ user?: NetworkAccount }>) : { user: null }))
+      .then((body) => setAccount(body.user ?? null))
+      .catch(() => {
+        if (!controller.signal.aborted) setAccount(null);
+      });
+    return () => controller.abort();
+  }, []);
+  return account;
+}
+
+/** Where a signed-in member's account link leads, and what it says. */
+function accountLink(account: NonNullable<NetworkAccount>): { href: string; label: string } {
+  if (account.hasDeletionScheduled) return { href: "/network/scheduled-for-deletion", label: "Your account" };
+  if (account.kind === null) return { href: "/network/onboarding", label: "Finish signing up" };
+  return { href: "/network/me", label: "My dashboard" };
+}
+
 export function Header() {
+  const account = useNetworkAccount();
+  const signedIn = account ? accountLink(account) : null;
   const [solid, setSolid] = useState(false);
   const [hidden, setHidden] = useState(false);
   const [current, setCurrent] = useState<string | null>(null);
@@ -102,11 +133,23 @@ export function Header() {
               </a>
             ))}
           </nav>
-          <div className="flex items-center gap-3">
-            <a className="btn btn-outline" href="/network/join">
-              Join the network
-              <ArrowUpRight size={15} aria-hidden="true" />
-            </a>
+          <div className="flex items-center gap-3 md:gap-5">
+            {signedIn ? (
+              <a className="btn btn-outline" href={signedIn.href}>
+                {signedIn.label}
+                <ArrowUpRight size={15} aria-hidden="true" />
+              </a>
+            ) : (
+              <>
+                <a className="nav-link header-signin" href="/network/signin">
+                  Sign in
+                </a>
+                <a className="btn btn-outline" href="/network/join">
+                  Join the network
+                  <ArrowUpRight size={15} aria-hidden="true" />
+                </a>
+              </>
+            )}
             <button
               ref={toggle}
               className="menu-toggle"
@@ -157,10 +200,22 @@ export function Header() {
             </ul>
           </nav>
           <div className="menu-foot">
-            <a className="btn btn-light" href="/network/join" onClick={closeMenu}>
-              Join the network
-              <ArrowUpRight size={16} aria-hidden="true" />
-            </a>
+            {signedIn ? (
+              <a className="btn btn-light" href={signedIn.href} onClick={closeMenu}>
+                {signedIn.label}
+                <ArrowUpRight size={16} aria-hidden="true" />
+              </a>
+            ) : (
+              <>
+                <a className="btn btn-light" href="/network/join" onClick={closeMenu}>
+                  Join the network
+                  <ArrowUpRight size={16} aria-hidden="true" />
+                </a>
+                <a className="menu-signin" href="/network/signin" onClick={closeMenu}>
+                  Already a member? Sign in
+                </a>
+              </>
+            )}
             <p className="t-small" style={{ opacity: 0.6 }}>
               Muslim Engineers in Science &amp; Tech
             </p>

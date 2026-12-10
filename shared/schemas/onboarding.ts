@@ -131,6 +131,15 @@ function professionalRules(v: ProfessionalShape, ctx: z.RefinementCtx) {
       message: "Choose Mentorship under participation to offer mentoring",
     });
   }
+  // Students find mentors through the directory, and a mentor who is not
+  // listed there cannot be sent a request (mentor_listed(), 0005).
+  if (mentoring && !v.participation.includes("directory")) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ["participation"],
+      message: "Mentoring needs the professional directory: students find mentors there",
+    });
+  }
   checkContact(v.contact, ctx, ["contact"], true);
   if (v.contact.methods.includes("linkedin") && !v.linkedinUrl) {
     ctx.addIssue({

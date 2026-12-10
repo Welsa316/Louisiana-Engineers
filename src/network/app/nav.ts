@@ -101,10 +101,13 @@ export function navFor(user: NavUser): Nav {
   }
 
   const mentor = isMentor(user);
+  // A mentor has two inboxes; the labels say which way the requests go.
+  const sent: NavItem = mentor ? { ...ITEMS.requests, label: "Requests I sent", tabLabel: "Sent" } : ITEMS.requests;
+  const inbox: NavItem = { ...ITEMS.mentoring, label: "Mentoring inbox", tabLabel: "Inbox" };
 
   const groups: NavGroup[] = [
     { label: "Network", items: [ITEMS.home, ITEMS.directory, ITEMS["find-mentors"], ITEMS.saved] },
-    { label: "Mentorship", items: mentor ? [ITEMS.requests, ITEMS.mentoring, ITEMS.meetings] : [ITEMS.requests, ITEMS.meetings] },
+    { label: "Mentorship", items: mentor ? [inbox, sent, ITEMS.meetings] : [sent, ITEMS.meetings] },
     {
       label: "Account",
       items: user.isAdmin ? [ITEMS.notifications, ITEMS.settings, ITEMS.admin] : [ITEMS.notifications, ITEMS.settings],
@@ -113,7 +116,7 @@ export function navFor(user: NavUser): Nav {
 
   // Five phone slots: four destinations and Menu. Mentors get Mentoring in
   // the third slot; their own requests stay one tap away in Menu and on Home.
-  const tabs = [ITEMS.home, ITEMS.directory, mentor ? ITEMS.mentoring : ITEMS.requests, ITEMS.notifications];
+  const tabs = [ITEMS.home, ITEMS.directory, mentor ? inbox : sent, ITEMS.notifications];
   const inTabs = new Set(tabs.map((t) => t.id));
   const menu = groups.flatMap((g) => g.items).filter((item) => !inTabs.has(item.id));
 

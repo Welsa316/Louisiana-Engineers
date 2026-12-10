@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { createTestDb, truncateAll, type TestDb } from "../harness";
-import { makePerson, newAccount, onboard, professionalPayload, rowsAs, runAs, scalarAs, sorted } from "./fixtures";
+import { makePerson, newAccount, onboard, professionalPayload, rowsAs, rowsAsAdmin, runAs, scalarAs, sorted } from "./fixtures";
 import { makeMentor, makeStudent, sendRequest } from "./request-fixtures";
 
 /**
@@ -116,7 +116,8 @@ describe("chapter administrators read only their region", () => {
     const brPending = await newAccount(db.pool);
     await onboard(db.pool, brPending, professionalPayload({ region: BR, visibility: "hidden" }));
 
-    const ids = async (who: string, sql: string) => sorted((await rowsAs<{ id: string }>(db.pool, who, sql)).map((r) => r.id));
+    // Read from the admin screens, where an administrator's wider reads apply (0028).
+    const ids = async (who: string, sql: string) => sorted((await rowsAsAdmin<{ id: string }>(db.pool, who, sql)).map((r) => r.id));
     const people = [nolaStudent, brStudent, nolaPending, brPending];
     const profiles = (who: string) => ids(who, `SELECT id FROM profiles WHERE id IN ('${people.join("','")}')`);
     const students = (who: string) => ids(who, "SELECT profile_id AS id FROM student_details");
@@ -199,7 +200,7 @@ describe("chapter administrators read only their region", () => {
       await runAs(db.pool, nolaMentor, "SELECT respond_to_request($1, 'accept', NULL, NULL, '{email}'::contact_method[])", [id]);
     }
     const seen = async (who: string) =>
-      sorted((await rowsAs<{ id: string }>(db.pool, who, "SELECT request_id AS id FROM mentorship_relationships")).map((r) => r.id));
+      sorted((await rowsAsAdmin<{ id: string }>(db.pool, who, "SELECT request_id AS id FROM mentorship_relationships")).map((r) => r.id));
     expect(await seen(chapter)).toEqual([across]);
     expect(await seen(global)).toEqual(sorted([inNola, across]));
   });

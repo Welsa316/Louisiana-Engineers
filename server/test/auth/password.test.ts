@@ -6,7 +6,7 @@ import { signInWithPassword } from "../../src/auth/password-login";
 import { createAuthRoutes } from "../../src/routes/auth";
 import { asSystem, asUser, createTestDb, testApp, truncateAll, type TestDb } from "../harness";
 import { makePerson } from "../policies/fixtures";
-import { login, sessionCookie, setPasswordByEmail, waitsOnIpLock } from "./flows";
+import { lastLink, login, post, sessionCookie, setPassword, setPasswordByEmail, tokenOf, waitsOnIpLock } from "./flows";
 
 /**
  * Passwords (02 section 5.1): scrypt hashing, email and password sign-in
@@ -340,5 +340,32 @@ describe("where the hash never goes", () => {
     const row = await db.pool.query<{ has: boolean }>("SELECT password_hash IS NOT NULL AS has FROM users WHERE id = $1", [id]);
     expect(row.rows[0].has).toBe(true);
     expect((await login(app, "moved@example.test", PASSWORD)).status).toBe(200);
+  });
+});
+
+describe("changing a password while signed in", () => {
+  it("password_link_needs_a_session_and_goes_to_the_accounts_own_address", async () => {
+    await member("changer@example.test");
+    const signedIn = await login(app, "changer@example.test", PASSWORD);
+    const cookie = sessionCookie(signedIn);
+
+    // Without a session there is no account to send to.
+    expect((await post(app, "/password-link", {})).status).toBe(401);
+
+    const before = (await db.pool.query<{ n: number }>("SELECT count(*)::int AS n FROM auth_tokens WHERE email = 'changer@example.test'"))
+      .rows[0].n;
+    const asked = await post(app, "/password-link", {}, { cookie });
+    expect(asked.status).toBe(202);
+    // The address never comes back to the browser.
+    expect(JSON.stringify(await asked.json())).not.toContain("example.test");
+    const after = (await db.pool.query<{ n: number }>("SELECT count(*)::int AS n FROM auth_tokens WHERE email = 'changer@example.test'"))
+      .rows[0].n;
+    expect(after).toBe(before + 1);
+
+    // The link it sent sets a new password, and the old one stops working.
+    const token = tokenOf(await lastLink(app, "changer@example.test"));
+    expect((await setPassword(app, token, "a new river password")).status).toBe(200);
+    expect((await login(app, "changer@example.test", "a new river password")).status).toBe(200);
+    expect((await login(app, "changer@example.test", PASSWORD)).status).toBe(401);
   });
 });

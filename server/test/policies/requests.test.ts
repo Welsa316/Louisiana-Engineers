@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { asSystem, asUser, createTestDb, truncateAll, type TestDb } from "../harness";
-import { makePerson, rowsAs, runAs, scalarAs } from "./fixtures";
+import { makePerson, rowsAs, rowsAsAdmin, runAs, scalarAs } from "./fixtures";
 import {
   MENTOR_PHONE,
   STUDENT_GOALS,
@@ -120,7 +120,11 @@ describe("requests and relationships", () => {
       rowsAs(db.pool, viewer, "SELECT request_id, shared_methods::text[] AS shared FROM mentorship_relationships");
     expect(await relationshipsAs(student)).toEqual([{ request_id: requestId, shared: ["email"] }]);
     expect(await relationshipsAs(other)).toEqual([]);
-    expect(await relationshipsAs(admin)).toEqual([{ request_id: requestId, shared: ["email"] }]);
+    // From the admin screens only (0028); elsewhere an administrator who is no party reads none.
+    expect(await relationshipsAs(admin)).toEqual([]);
+    expect(
+      await rowsAsAdmin(db.pool, admin, "SELECT request_id, shared_methods::text[] AS shared FROM mentorship_relationships"),
+    ).toEqual([{ request_id: requestId, shared: ["email"] }]);
 
     // my_requests is the caller's own, in both directions.
     expect(await rowsAs(db.pool, other, "SELECT id FROM my_requests")).toEqual([]);

@@ -20,11 +20,11 @@ import {
   type GoogleConfig,
 } from "../auth/google";
 import { requestSetPasswordLink, setPasswordWithToken, type LinkRequestKind } from "../auth/email-links";
-import { allowedOrigins, originCheck, sessionUserId } from "../auth/middleware";
+import { allowedOrigins, originCheck, requireUser, sessionUserId, userIdOf } from "../auth/middleware";
 import { signInWithPassword } from "../auth/password-login";
 import { clearSessionCookie, cookieIsSecure, readSessionCookie, setSessionCookie } from "../auth/session";
 import { devLinks, devSignIn, endSession, type SignIn } from "../auth/sign-in";
-import { withUser } from "../db/tx";
+import { withSystem, withUser } from "../db/tx";
 import { env, type Env } from "../env";
 import { AppError } from "../http/errors";
 import { validate } from "../http/validate";
@@ -82,6 +82,18 @@ export function createAuthRoutes(options: AuthRouteOptions = {}): Hono {
   };
   app.post("/register", originCheck(origins), validate(emailOnlySchema), (c) => sendLink(c, "register", c.req.valid("json").email));
   app.post("/forgot", originCheck(origins), validate(emailOnlySchema), (c) => sendLink(c, "forgot", c.req.valid("json").email));
+
+  // Settings, Account: a signed-in person asks for a link to change their
+  // password (or to set one, for a Google-only account). The link goes to the
+  // account's own address, which never leaves the server.
+  app.post("/password-link", originCheck(origins), requireUser, async (c) => {
+    const id = userIdOf(c);
+    const row = await withSystem((db) =>
+      db.maybeOne<{ email: string | null }>("SELECT email::text AS email FROM users WHERE id = $1 AND deleted_at IS NULL", [id]),
+    );
+    if (!row?.email) throw new AppError(409, "no_email", "account has no address to send a link to");
+    return sendLink(c, "forgot", row.email);
+  });
 
   // The set-password page posts the emailed token with the new password.
   app.post("/password", originCheck(origins), validate(setPasswordSchema), async (c) => {
@@ -190,13 +202,15 @@ async function loadSessionUser(id: string): Promise<SessionUser | null> {
   // Runs as the user: the owner policies on profiles and account_deletions apply.
   const row = await withUser(id, (db) =>
     db.maybeOne<{
+      first_name: string | null;
       kind: ProfileKind | null;
       approval_state: ApprovalState;
       is_admin: boolean;
       mentor_status: MentorStatus | null;
       deleting: boolean;
     }>(
-      `SELECT p.kind,
+      `SELECT nullif(btrim(p.first_name), '') AS first_name,
+              p.kind,
               p.approval_state,
               (SELECT s.status::text FROM mentorship_settings s WHERE s.profile_id = p.id) AS mentor_status,
               is_admin() AS is_admin,
@@ -211,6 +225,7 @@ async function loadSessionUser(id: string): Promise<SessionUser | null> {
   if (!row) return null;
   return {
     id,
+    firstName: row.first_name,
     kind: row.kind,
     approvalState: row.approval_state,
     isAdmin: row.is_admin,

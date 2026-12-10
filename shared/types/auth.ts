@@ -8,6 +8,8 @@ import type { ApprovalState, MentorStatus, ProfileKind } from "./common";
 /** The signed-in account as the app sees it. Never carries the email address. */
 export interface SessionUser {
   id: string;
+  /** The profile's first name, for "signed in as"; null until onboarding sets one. */
+  firstName: string | null;
   /** null until onboarding is completed */
   kind: ProfileKind | null;
   approvalState: ApprovalState;

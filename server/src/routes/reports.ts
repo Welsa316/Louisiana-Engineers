@@ -6,7 +6,7 @@ import { reportSchema } from "@shared/schemas/request";
 import { reportStatuses, requestStatuses } from "@shared/types/common";
 import type { AdminReportResolved, AdminReportsResponse, AdminRequestsResponse, ReportCreated } from "@shared/types/reports";
 import { requireAdmin, requireMember, userIdOf } from "../auth/middleware";
-import { withUser, type Db } from "../db/tx";
+import { withAdmin, withUser, type Db } from "../db/tx";
 import { AppError, domainErrorCode } from "../http/errors";
 import { validate } from "../http/validate";
 import { UUID_PATTERN } from "../services/directory";
@@ -68,7 +68,7 @@ export function createAdminReportRoutes(): Hono {
   const app = new Hono();
 
   /** Runs `fn` as the administrator `requireAdmin` let through. */
-  const as = <T>(c: Context, fn: (db: Db) => Promise<T>) => withUser(userIdOf(c), fn);
+  const as = <T>(c: Context, fn: (db: Db) => Promise<T>) => withAdmin(userIdOf(c), fn);
 
   app.use("/reports", requireAdmin);
   app.use("/reports/*", requireAdmin);

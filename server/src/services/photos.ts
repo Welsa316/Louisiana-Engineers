@@ -116,7 +116,8 @@ interface AdminPhotoRow extends PhotoRow {
  * The photo queue: pending photos oldest first; decided ones most recently
  * decided first. The administrator reads the rows through the policy, and
  * only the photos of profiles in the regions they administer (an approved
- * photo the policy shows any member is left out too).
+ * photo the policy shows any member is left out too), never their own
+ * (another administrator decides it, 0027).
  */
 export async function listPhotos(db: Db, status: PhotoStatus, paging: { page: number; size: number }): Promise<Paged<AdminPhoto>> {
   const order = status === "pending" ? "ph.created_at ASC, ph.id" : "ph.reviewed_at DESC, ph.id";
@@ -125,14 +126,14 @@ export async function listPhotos(db: Db, status: PhotoStatus, paging: { page: nu
             count(*) OVER ()::int AS total
        FROM profile_photos ph
        JOIN profiles p ON p.id = ph.profile_id
-      WHERE ph.status = $1::photo_status AND admin_covers_profile(ph.profile_id)
+      WHERE ph.status = $1::photo_status AND admin_covers_profile(ph.profile_id) AND ph.profile_id <> app_uid()
       ORDER BY ${order}
       LIMIT $2 OFFSET $3`,
     [status, paging.size, (paging.page - 1) * paging.size],
   );
   let total = rows[0]?.total;
   if (total === undefined) {
-    total = (await db.one<{ n: number }>("SELECT count(*)::int AS n FROM profile_photos ph WHERE ph.status = $1::photo_status AND admin_covers_profile(ph.profile_id)", [status])).n;
+    total = (await db.one<{ n: number }>("SELECT count(*)::int AS n FROM profile_photos ph WHERE ph.status = $1::photo_status AND admin_covers_profile(ph.profile_id) AND ph.profile_id <> app_uid()", [status])).n;
   }
   return {
     items: rows.map((row) => ({

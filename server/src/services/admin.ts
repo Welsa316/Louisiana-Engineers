@@ -175,10 +175,11 @@ function reviewItem(row: ReviewRow): AdminReviewItem {
 /**
  * Open reviews oldest first (03 section 8.1); decided ones most recent first.
  * A chapter administrator sees the reviews of its own region only
- * (`admin_covers_profile`, migration 0020), the ones it can decide.
+ * (`admin_covers_profile`, migration 0020), the ones it can decide, and no
+ * administrator sees their own (another administrator decides it, 0027).
  */
 export async function listReviews(db: Db, status: AdminReviewStatus, paging: PageArgs): Promise<Paged<AdminReviewItem>> {
-  const where = `admin_covers_profile(r.profile_id) AND ${status === "pending" ? "r.decision IS NULL" : "r.decision = $3::review_decision"}`;
+  const where = `admin_covers_profile(r.profile_id) AND r.profile_id <> app_uid() AND ${status === "pending" ? "r.decision IS NULL" : "r.decision = $3::review_decision"}`;
   const order = status === "pending" ? "q.submitted_at ASC, q.id" : "q.decided_at DESC, q.id";
   const params: unknown[] = [paging.size, offset(paging)];
   if (status !== "pending") params.push(status);
@@ -195,8 +196,8 @@ export async function listReviews(db: Db, status: AdminReviewStatus, paging: Pag
 async function countReviews(db: Db, status: AdminReviewStatus): Promise<number> {
   const row = await db.one<{ n: number }>(
     status === "pending"
-      ? "SELECT count(*)::int AS n FROM profile_reviews WHERE decision IS NULL AND admin_covers_profile(profile_id)"
-      : "SELECT count(*)::int AS n FROM profile_reviews WHERE decision = $1::review_decision AND admin_covers_profile(profile_id)",
+      ? "SELECT count(*)::int AS n FROM profile_reviews WHERE decision IS NULL AND admin_covers_profile(profile_id) AND profile_id <> app_uid()"
+      : "SELECT count(*)::int AS n FROM profile_reviews WHERE decision = $1::review_decision AND admin_covers_profile(profile_id) AND profile_id <> app_uid()",
     status === "pending" ? [] : [status],
   );
   return row.n;
@@ -204,7 +205,8 @@ async function countReviews(db: Db, status: AdminReviewStatus): Promise<number> 
 
 /**
  * One review with the member's history. Outside a chapter administrator's
- * region it does not exist (404), as the review policy answers (0023).
+ * region it does not exist (404), as the review policy answers (0023), and
+ * neither does the caller's own review (0027).
  */
 export async function getReview(db: Db, id: string): Promise<AdminReviewDetail> {
   const row = await db.maybeOne<
@@ -218,7 +220,7 @@ export async function getReview(db: Db, id: string): Promise<AdminReviewDetail> 
   >(
     `SELECT q.*, r.snapshot, d.verified_method, p.visibility, p.admin_hidden_at IS NOT NULL AS admin_hidden,
             p.created_at AS joined_at
-       FROM (${REVIEW_SELECT} WHERE r.id = $1 AND admin_covers_profile(r.profile_id)) q
+       FROM (${REVIEW_SELECT} WHERE r.id = $1 AND admin_covers_profile(r.profile_id) AND r.profile_id <> app_uid()) q
        JOIN profile_reviews r ON r.id = q.id
        JOIN profiles p ON p.id = q.profile_id
        LEFT JOIN professional_details d ON d.profile_id = q.profile_id`,

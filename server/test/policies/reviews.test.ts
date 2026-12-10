@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { asSystem, createTestDb, truncateAll, type TestDb } from "../harness";
-import { makePerson, newAccount, onboard, professionalPayload, rowsAs, runAs, scalarAs, studentPayload } from "./fixtures";
+import { makePerson, newAccount, onboard, professionalPayload, rowsAs, rowsAsAdmin, runAs, scalarAs, studentPayload } from "./fixtures";
 
 /**
  * The approval queue and the administrator functions: profile_reviews,
@@ -41,7 +41,8 @@ describe("profile_reviews", () => {
     expect(await rowsAs(db.pool, a.profile, sql)).toEqual([{ profile_id: a.profile, decision: null, notes: null }]);
     expect(await rowsAs(db.pool, member, sql)).toEqual([]);
     expect(await rowsAs(db.pool, null, sql)).toEqual([]);
-    expect((await rowsAs(db.pool, admin, sql)).map((r) => r.profile_id).sort()).toEqual([a.profile, b.profile].sort());
+    expect((await rowsAsAdmin(db.pool, admin, sql)).map((r) => r.profile_id).sort()).toEqual([a.profile, b.profile].sort());
+    expect(await rowsAs(db.pool, admin, sql)).toEqual([]);
     // Who reviewed is not the subject's to read; nobody writes directly.
     await expect(runAs(db.pool, a.profile, "SELECT reviewer_id FROM profile_reviews")).rejects.toThrow(/permission denied/);
     for (const viewer of [a.profile, admin]) {

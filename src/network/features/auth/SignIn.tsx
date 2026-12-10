@@ -7,7 +7,7 @@
  */
 
 import { useRef, useState, type FormEvent } from "react";
-import { Link, useSearchParams } from "react-router";
+import { Link, useLocation, useSearchParams } from "react-router";
 import { ArrowUpRight } from "lucide-react";
 import { loginSchema } from "@shared/schemas/auth";
 import type { SignedInResponse } from "@shared/types/auth";
@@ -16,7 +16,7 @@ import { api, isApiError } from "../../lib/api";
 import { useMeta } from "../../lib/meta";
 import { usePublicConfig, useSession } from "../../lib/session";
 import { Notice } from "../../ui/ui";
-import { EMAIL_INVALID, EmailField, networkOrServerText, PasswordField, useFinishSignIn } from "./forms";
+import { EMAIL_INVALID, EmailField, networkOrServerText, PasswordField, returnPath, useFinishSignIn } from "./forms";
 import { AuthPromises, AuthSide, GoogleSignIn, SignedInPanel } from "./shared";
 
 export type SignInError = "link" | "google";
@@ -91,6 +91,7 @@ export function SignIn() {
 
 function PasswordSignInForm() {
   const finish = useFinishSignIn();
+  const from = returnPath(useLocation().state);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [errors, setErrors] = useState<{ email: string | null; password: string | null }>({ email: null, password: null });
@@ -118,7 +119,7 @@ function PasswordSignInForm() {
     setBusy(true);
     try {
       const res = await api<SignedInResponse>("/auth/login", { method: "POST", body: parsed.data });
-      await finish(res.redirect);
+      await finish(res.redirect, from);
     } catch (error) {
       if (isApiError(error, "bad_credentials")) setFailure(BAD_CREDENTIALS);
       else if (isApiError(error, "rate_limited")) setFailure(TOO_MANY_TRIES);

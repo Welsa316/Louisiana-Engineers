@@ -7,6 +7,7 @@
  * "Available to mentor now" on.
  */
 
+import { useInAppShell } from "../../app/in-app";
 import { useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import { SlidersHorizontal } from "lucide-react";
@@ -63,6 +64,7 @@ function plainCount(n: number): string {
 
 export function Directory({ mode = "directory" }: { mode?: DirectoryMode }) {
   const discover = mode === "discover";
+  const inApp = useInAppShell();
   const defaults = DEFAULTS[mode];
   const { user, status } = useSession();
   const signedIn = Boolean(user);
@@ -114,7 +116,7 @@ export function Directory({ mode = "directory" }: { mode?: DirectoryMode }) {
   );
 
   return (
-    <div className={discover ? "" : "shell pt-12 md:pt-16 pb-24"}>
+    <div className={discover || inApp ? "" : "shell pt-12 md:pt-16 pb-24"}>
       <header className="pn-page-head">
         <div>
           <span className="pn-kicker">{discover ? "Find mentors" : "Professional directory"}</span>

@@ -120,7 +120,10 @@ function startFor(user: SessionUser): Draft {
   const draft = restore(readOnboardingDraft<Draft>(user.id));
   if (draft) return draft;
   const intent = readJoinIntent();
-  return { version: 1, step: "who", values: defaultValues(intent?.kind ?? "") };
+  // Join already asked for the path and the mission statement; carry both
+  // over, so the first step shows them answered rather than asking again.
+  const values = defaultValues(intent?.kind ?? "");
+  return { version: 1, step: "who", values: { ...values, acceptMission: intent?.missionAccepted === true } };
 }
 
 /** A declined professional: their draft, otherwise what they submitted last time. */

@@ -197,18 +197,21 @@ export function WorkStep({ headingRef, err }: StepProps) {
 export function ParticipationStep({ headingRef, err }: StepProps) {
   const { control, setValue } = useFormContext<OnboardingValues>();
   const participation = useWatch({ control, name: "participation" });
-  const toggle = (id: ParticipationId) =>
-    setValue(
-      "participation",
-      participation.includes(id) ? participation.filter((p) => p !== id) : [...participation, id],
-      { shouldDirty: true },
-    );
+  // Mentoring comes with the directory: students find mentors there.
+  const toggle = (id: ParticipationId) => {
+    const on = !participation.includes(id);
+    let next = on ? [...participation, id] : participation.filter((p) => p !== id);
+    if (on && id === "mentoring" && !next.includes("directory")) next = ["directory", ...next];
+    setValue("participation", next, { shouldDirty: true });
+  };
+  const mentoring = participation.includes("mentoring");
+  const listed = participation.includes("directory");
 
   return (
     <>
       <StepHeading
         headingRef={headingRef}
-        lead="Each of these is independent. You can be listed without mentoring, and mentor without being listed. Change any of them later."
+        lead="Choose any. You can be listed without mentoring; mentoring needs the directory, because that is where students find you. Change any of them later."
       >
         How do you want to take part?
       </StepHeading>
@@ -221,14 +224,21 @@ export function ParticipationStep({ headingRef, err }: StepProps) {
             ))}
           </div>
         </OnbFieldset>
-        {participation.includes("directory") ? null : (
+        {listed ? null : (
           <Notice tone="warn">
-            Without the professional directory your profile is not listed or searchable, even after it is approved.
+            {mentoring
+              ? "Mentoring needs the professional directory. Students find mentors there, so without it nobody can send you a request."
+              : "Without the professional directory your profile is not listed or searchable, even after it is approved."}
           </Notice>
         )}
-        {participation.includes("mentoring") ? (
-          <Notice tone="info">The next step sets up your mentorship offer.</Notice>
-        ) : null}
+        {mentoring ? (
+          <Notice tone="info">The next step sets up your mentorship offer: topics, who you can help and how many mentees at once.</Notice>
+        ) : (
+          <Notice tone="info">
+            Joining to mentor students? Choose <strong>Mentorship</strong> above. Without it you are not listed under Find mentors and
+            cannot receive requests.
+          </Notice>
+        )}
       </div>
     </>
   );

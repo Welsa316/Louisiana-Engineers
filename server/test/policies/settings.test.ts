@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { asSystem, createTestDb, truncateAll, type TestDb } from "../harness";
-import { FIXTURE_BIO, makePerson, newAccount, onboard, professionalPayload, rowsAs, runAs, scalarAs, sorted, studentPayload } from "./fixtures";
+import { FIXTURE_BIO, makePerson, newAccount, onboard, professionalPayload, rowsAs, rowsAsAdmin, runAs, scalarAs, sorted, studentPayload } from "./fixtures";
 
 /**
  * mentorship_settings, mentor_topics and notification_preferences, with the
@@ -52,7 +52,8 @@ describe("mentorship_settings row-level security", () => {
     expect(ids(await rowsAs(db.pool, null, sql))).toEqual([listed]);
     expect(ids(await rowsAs(db.pool, member, sql))).toEqual(sorted([listed, membersOnly]));
     expect(ids(await rowsAs(db.pool, pending, sql))).toEqual(sorted([listed, membersOnly, pending]));
-    expect(ids(await rowsAs(db.pool, admin, sql))).toEqual(sorted([listed, membersOnly, pending]));
+    expect(ids(await rowsAsAdmin(db.pool, admin, sql))).toEqual(sorted([listed, membersOnly, pending]));
+    expect(ids(await rowsAs(db.pool, admin, sql))).toEqual(sorted([listed, membersOnly]));
     // Topics follow the same rule.
     const topics = await rowsAs<{ profile_id: string }>(db.pool, null, "SELECT DISTINCT profile_id FROM mentor_topics");
     expect(topics.map((r) => r.profile_id)).toEqual([listed]);

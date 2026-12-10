@@ -5,8 +5,8 @@ import type { Paged } from "@shared/types/common";
 import { createSession } from "../../src/auth/session";
 import { wrapClient } from "../../src/db/tx";
 import { adminPhotoRoutes } from "../../src/routes/photos";
-import { asSystem, asUser, createTestDb, testApp, truncateAll, type TestDb } from "../harness";
-import { makePerson, newAccount, onboard, professionalPayload, rowsAs, runAs, scalarAs } from "./fixtures";
+import { asAdmin, asSystem, createTestDb, testApp, truncateAll, type TestDb } from "../harness";
+import { makePerson, newAccount, onboard, professionalPayload, rowsAs, rowsAsAdmin, runAs, runAsAdmin, scalarAs } from "./fixtures";
 
 /**
  * Regions and chapter administrators (Phase 4, migration 0020): the
@@ -212,7 +212,7 @@ describe("chapter administrators", () => {
     const { chapter, nolaPro, brPro } = await chapters();
     // The administrator update policies follow the scope too, so a direct
     // UPDATE outside the region touches no row.
-    const touched = await asUser(db.pool, chapter, async (client) => {
+    const touched = await asAdmin(db.pool, chapter, async (client) => {
       const a = await client.query("UPDATE profiles SET location = 'Changed, LA' WHERE id = $1", [nolaPro]);
       const b = await client.query("UPDATE professional_details SET title = 'Changed' WHERE profile_id = $1", [nolaPro]);
       const c = await client.query("UPDATE profiles SET location = 'Baker, LA' WHERE id = $1", [brPro]);
@@ -220,7 +220,7 @@ describe("chapter administrators", () => {
     });
     expect(touched).toEqual([0, 0, 1]);
     // Nor can it move a profile out of its region.
-    await expect(runAs(db.pool, chapter, "UPDATE profiles SET region = $2 WHERE id = $1", [brPro, NOLA])).rejects.toThrow(
+    await expect(runAsAdmin(db.pool, chapter, "UPDATE profiles SET region = $2 WHERE id = $1", [brPro, NOLA])).rejects.toThrow(
       /row-level security/,
     );
   });
@@ -477,7 +477,7 @@ describe("photo moderation", () => {
     });
 
     // The read policy itself: another region's waiting photo is not readable.
-    const readable = await rowsAs<{ id: string }>(db.pool, chapter, "SELECT id FROM profile_photos ORDER BY id");
+    const readable = await rowsAsAdmin<{ id: string }>(db.pool, chapter, "SELECT id FROM profile_photos ORDER BY id");
     expect(readable.map((r) => r.id).sort()).toEqual([brWaiting, nolaApproved].sort());
 
     // Its own region's photo it decides as before.
@@ -488,7 +488,7 @@ describe("photo moderation", () => {
     expect(await listed(globalCookie, "approved")).toEqual({ ids: [brWaiting, nolaApproved].sort(), total: 2 });
     expect((await call(globalCookie, "GET", `/admin/photos/${nolaWaiting}/image`)).status).toBe(200);
     expect((await call(globalCookie, "POST", `/admin/photos/${nolaWaiting}`, { decision: "rejected" })).status).toBe(200);
-    const all = await rowsAs<{ id: string }>(db.pool, global, "SELECT id FROM profile_photos");
+    const all = await rowsAsAdmin<{ id: string }>(db.pool, global, "SELECT id FROM profile_photos");
     expect(all).toHaveLength(3);
   });
 });

@@ -13,7 +13,7 @@
 import { Navigate } from "react-router";
 import { SessionPending } from "../../app/guards";
 import { useMeta } from "../../lib/meta";
-import { useSession } from "../../lib/session";
+import { justSignedOut, useSession } from "../../lib/session";
 import { Notice, PageHead } from "../../ui/ui";
 import { deletionErrorText, formatDeletionDay, useDeletion, useKeepAccount } from "../settings/deletion-api";
 import { accountPath, SignOutAction } from "./shared";
@@ -28,7 +28,7 @@ export function ScheduledForDeletion() {
   // Keeping the account re-reads the session, which lands here: off to the
   // member's own account.
   if (status === "loading") return <SessionPending />;
-  if (!user) return <Navigate to="/signin" replace />;
+  if (!user) return <Navigate to={justSignedOut() ? "/" : "/signin"} replace state={justSignedOut() ? { signedOut: true } : undefined} />;
   if (!user.hasDeletionScheduled) return <Navigate to={accountPath(user)} replace />;
 
   const open = deletion.data?.deletion ?? null;

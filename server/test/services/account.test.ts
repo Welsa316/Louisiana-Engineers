@@ -8,7 +8,7 @@ import { clearJobs, registerJob, runJobOnce } from "../../src/jobs/scheduler";
 import { accountRoutes } from "../../src/routes/account";
 import { createAuthRoutes } from "../../src/routes/auth";
 import { asSystem, createTestDb, testApp, truncateAll, type TestDb } from "../harness";
-import { makePerson, rowsAs, runAs, scalarAs, visibleProfileIds } from "../policies/fixtures";
+import { makePerson, rowsAs, runAs, runAsAdmin, scalarAs, visibleProfileIds } from "../policies/fixtures";
 import {
   WHY,
   acceptRequest,
@@ -253,11 +253,11 @@ describe("asking for deletion", () => {
     expect((await profileRow(leaver)).visibility).toBe("hidden");
     // An administrator's direct write is refused by the guard.
     await expect(
-      runAs(db.pool, admin, "UPDATE profiles SET visibility = 'public' WHERE id = $1", [leaver]),
+      runAsAdmin(db.pool, admin, "UPDATE profiles SET visibility = 'public' WHERE id = $1", [leaver]),
     ).rejects.toThrow(/mest\.deletion_scheduled/);
     expect((await profileRow(leaver)).visibility).toBe("hidden");
     // Other columns an administrator may change still work.
-    await runAs(db.pool, admin, "UPDATE profiles SET location = 'Kenner, LA' WHERE id = $1", [leaver]);
+    await runAsAdmin(db.pool, admin, "UPDATE profiles SET location = 'Kenner, LA' WHERE id = $1", [leaver]);
     expect((await profileRow(leaver)).location).toBe("Kenner, LA");
   });
 

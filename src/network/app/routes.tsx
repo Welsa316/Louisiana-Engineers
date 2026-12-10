@@ -26,7 +26,8 @@ import { onboardingRoutes } from "../features/onboarding/routes";
 import { directoryRoutes } from "../features/public/directory-routes";
 import { publicRoutes } from "../features/public/routes";
 import { settingsRoutes } from "../features/settings/routes";
-import { RequireAdmin, RequireMember, RequireOnboarded } from "./guards";
+import { useSession } from "../lib/session";
+import { RequireAdmin, RequireMember, RequireOnboarded, SessionPending } from "./guards";
 import type { NavBadges } from "./nav";
 import { NotFoundPage, PublicLayout } from "./shells";
 
@@ -40,8 +41,21 @@ function MemberLayout() {
   return <NotificationsAppLayout headerSlot={appHeaderSlot} badges={badges} />;
 }
 
-/* Task 9's public and sign-in pages and Task 15's directory and profile. */
-const publicPages: RouteObject[] = [...publicRoutes, ...directoryRoutes, ...authRoutes];
+/**
+ * The directory and profiles belong to both audiences. A signed-in member
+ * who has finished onboarding sees them in the app shell, so following
+ * "Directory" or "See your profile" never takes away their rail, tab bar
+ * and Sign out; everyone else sees the public shell.
+ */
+function DirectoryLayout() {
+  const { user, status } = useSession();
+  if (status === "loading") return <SessionPending />;
+  if (user && user.kind !== null && !user.hasDeletionScheduled) return <MemberLayout />;
+  return <PublicLayout />;
+}
+
+/* Task 9's public and sign-in pages. */
+const publicPages: RouteObject[] = [...publicRoutes, ...authRoutes];
 
 /* Task 14's onboarding wizard. */
 const onboardingPages: RouteObject[] = onboardingRoutes;
@@ -75,6 +89,7 @@ export const routes: RouteObject[] = [
       { path: "*", element: <NotFoundPage /> },
     ],
   },
+  { element: <DirectoryLayout />, children: directoryRoutes },
   {
     element: (
       <RequireMember>

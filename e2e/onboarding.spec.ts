@@ -311,7 +311,7 @@ test.describe("onboarding", () => {
     expect(await draftKeys(page)).toHaveLength(1);
 
     await page.goto("/network/signin");
-    await page.getByRole("button", { name: "Sign out" }).click();
+    await page.getByRole("main").getByRole("button", { name: "Sign out" }).click();
     await expect(page.getByRole("button", { name: "Sign in", exact: true })).toBeVisible();
     expect(await draftKeys(page)).toEqual([]);
   });

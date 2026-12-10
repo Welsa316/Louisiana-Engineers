@@ -256,6 +256,13 @@ function MentorshipForm({ profile, mentorship }: { profile: OwnProfile; mentorsh
               to offer it.
             </Notice>
           ) : null}
+          {offersMentoring && profile.approvalState !== "approved" ? (
+            <Notice tone="info" icon={<Info size={16} aria-hidden="true" />}>
+              {profile.approvalState === "declined"
+                ? "Your profile was not approved, so nobody can send you a request yet. Update it under Profile and resubmit."
+                : "Your profile is waiting for a MEST administrator. Students can send you requests once it is approved and listed; you can set everything up now."}
+            </Notice>
+          ) : null}
           {profile.adminHidden ? (
             <Notice tone="warn">An administrator has hidden your profile, so mentorship stays off until they restore it.</Notice>
           ) : null}

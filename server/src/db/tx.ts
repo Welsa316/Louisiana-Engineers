@@ -94,6 +94,19 @@ export function withUser<T>(userId: string | null, fn: (db: Db) => Promise<T>): 
 }
 
 /**
+ * `withUser` for the admin routes only: `app.admin_context` is on too, so
+ * an administrator's wider reads apply (migration 0028). Everywhere else
+ * an administrator reads what any member reads.
+ */
+export function withAdmin<T>(userId: string, fn: (db: Db) => Promise<T>): Promise<T> {
+  return transaction(getRequestPool(), async (client) => {
+    await client.query("SET LOCAL ROLE app_user");
+    await client.query("SELECT set_config('app.user_id', $1, true)", [userId]);
+    await client.query("SELECT set_config('app.admin_context', 'on', true)");
+  }, fn);
+}
+
+/**
  * A transaction as the table owner, which bypasses Row Level Security.
  * Allowed only in jobs (`server/src/jobs/*`), the pre-identity auth module
  * (`server/src/auth/*`), the seed and the `admin-grant` CLI.

@@ -159,7 +159,7 @@
   }
   /* Inside the app shell the tab bar is fixed below; the bar sits on top of it. */
   .pn-app .pn-profile-bar {
-    bottom: calc(3.5rem + 1px + env(safe-area-inset-bottom));
+    bottom: calc(var(--pn-tabbar-h) + env(safe-area-inset-bottom));
     padding-bottom: 0.75rem;
   }
   .pn-profile-bar .pn-profile-actions {

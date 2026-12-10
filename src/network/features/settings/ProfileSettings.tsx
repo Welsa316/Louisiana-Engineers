@@ -647,7 +647,7 @@ function ProfessionalFields({
       <Card title="How you take part">
         <fieldset className="pn-fieldset" aria-describedby={errors.participation ? `${fieldId(FORM, "participation")}-error` : undefined}>
           <legend className="t-small" id={fieldId(FORM, "participation")} tabIndex={-1}>
-            Choose any. Being listed, being open to contact and mentoring are separate choices.
+            Choose any. Mentoring needs the professional directory, because that is where students find mentors.
           </legend>
           <div className="pn-options">
             {participationOptions.map((o) => (
@@ -668,7 +668,9 @@ function ProfessionalFields({
                     "participation",
                     draft.participation.includes(o.id)
                       ? draft.participation.filter((x) => x !== o.id)
-                      : participationOptions.map((x) => x.id).filter((x) => x === o.id || draft.participation.includes(x)),
+                      : participationOptions
+                          .map((x) => x.id)
+                          .filter((x) => x === o.id || draft.participation.includes(x) || (o.id === "mentoring" && x === "directory")),
                   )
                 }
               />
@@ -680,6 +682,14 @@ function ProfessionalFields({
             </p>
           ) : null}
         </fieldset>
+        {draft.participation.includes("mentoring") && !draft.participation.includes("directory") ? (
+          <div className="mt-4">
+            <Notice tone="warn">
+              Mentoring needs the professional directory. Students find mentors there, so while you are not listed nobody can
+              send you a request.
+            </Notice>
+          </div>
+        ) : null}
       </Card>
     </>
   );
