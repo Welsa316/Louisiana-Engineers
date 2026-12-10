@@ -8,7 +8,7 @@
  * this file (the notification bell, Task 18).
  */
 
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { Link, NavLink, Outlet, useLocation } from "react-router";
 import { ArrowUpRight, Menu as MenuIcon, UserRound } from "lucide-react";
 import type { SessionUser } from "@shared/types/auth";
@@ -27,19 +27,21 @@ import { whatsappGroup } from "../../content/site";
 /**
  * After a client-side navigation, move focus to the new page's `main` (it
  * has tabIndex -1), so keyboard and screen-reader users start at the new
- * content instead of on the link they used. The first load is left alone,
- * so the skip link stays the first Tab stop.
+ * content instead of on the link they used. The document's first load
+ * (the router's "default" location) is left alone, so the skip link stays
+ * the first Tab stop.
+ *
+ * The check is on the location, not on this component's first render: a
+ * navigation between layouts (the public pages and the directory) mounts a
+ * new shell, whose first render is already a navigation.
  */
 function useFocusMainOnNavigate(): void {
-  const { pathname } = useLocation();
-  const first = useRef(true);
+  const { pathname, key } = useLocation();
+  const firstLoad = key === "default";
   useEffect(() => {
-    if (first.current) {
-      first.current = false;
-      return;
-    }
+    if (firstLoad) return;
     document.getElementById("main")?.focus({ preventScroll: true });
-  }, [pathname]);
+  }, [pathname, firstLoad]);
 }
 
 /** The menu sheet's first line: who is signed in, by first name once onboarding has one. */
