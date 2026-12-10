@@ -1,6 +1,17 @@
 import { Hono, type Context } from "hono";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
-import { devLoginSchema, emailOnlySchema, loginSchema, PASSWORD_IS_EMAIL, setPasswordSchema } from "@shared/schemas/auth";
+import {
+  confirmEmailChangeSchema,
+  devLoginSchema,
+  EMAIL_CHANGE_PASSWORD_NEEDED,
+  EMAIL_CHANGE_PASSWORD_WRONG,
+  EMAIL_CHANGE_SAME,
+  emailChangeSchema,
+  emailOnlySchema,
+  loginSchema,
+  PASSWORD_IS_EMAIL,
+  setPasswordSchema,
+} from "@shared/schemas/auth";
 import {
   GOOGLE_SIGN_IN_FAILED_PATH,
   SIGN_IN_FAILED_PATH,
@@ -8,6 +19,8 @@ import {
   type DevLoginResponse,
   type MeResponse,
   type SessionUser,
+  type AccountSignIn,
+  type EmailChangeConfirmed,
   type SignedInResponse,
 } from "@shared/types/auth";
 import type { ApprovalState, MentorStatus, ProfileKind } from "@shared/types/common";
@@ -19,6 +32,7 @@ import {
   googleClient,
   type GoogleConfig,
 } from "../auth/google";
+import { confirmEmailChange, requestEmailChange } from "../auth/email-change";
 import { requestSetPasswordLink, setPasswordWithToken, type LinkRequestKind } from "../auth/email-links";
 import { allowedOrigins, originCheck, requireUser, sessionUserId, userIdOf } from "../auth/middleware";
 import { signInWithPassword } from "../auth/password-login";
@@ -85,7 +99,7 @@ export function createAuthRoutes(options: AuthRouteOptions = {}): Hono {
 
   // Settings, Account: a signed-in person asks for a link to change their
   // password (or to set one, for a Google-only account). The link goes to the
-  // account's own address, which never leaves the server.
+  // account's own address, read here rather than taken from the request.
   app.post("/password-link", originCheck(origins), requireUser, async (c) => {
     const id = userIdOf(c);
     const row = await withSystem((db) =>
@@ -93,6 +107,54 @@ export function createAuthRoutes(options: AuthRouteOptions = {}): Hono {
     );
     if (!row?.email) throw new AppError(409, "no_email", "account has no address to send a link to");
     return sendLink(c, "forgot", row.email);
+  });
+
+  // Settings, Account: the address this account signs in with, shown only to
+  // its own session, and whether it has a password (a Google-only account
+  // has none, so changing the address asks for none).
+  app.get("/account", requireUser, async (c) => {
+    c.header("Cache-Control", "no-store");
+    const row = await withSystem((db) =>
+      db.maybeOne<{ email: string | null; has_password: boolean }>(
+        "SELECT email::text AS email, password_hash IS NOT NULL AS has_password FROM users WHERE id = $1 AND deleted_at IS NULL",
+        [userIdOf(c)],
+      ),
+    );
+    return c.json<AccountSignIn>({ email: row?.email ?? null, hasPassword: row?.has_password ?? false });
+  });
+
+  // Settings, Account: change the sign-in address. A link goes to the new
+  // address; nothing changes until it is opened (auth/email-change.ts).
+  app.post("/email-change", originCheck(origins), requireUser, validate(emailChangeSchema), async (c) => {
+    const { email, password } = c.req.valid("json");
+    const result = await requestEmailChange({
+      userId: userIdOf(c),
+      email,
+      password,
+      ip: clientIp(c, trustProxy, trustProxyHops),
+      appOrigin,
+    });
+    if (!result.ok) {
+      if (result.reason === "rate_limited") throw new AppError(429, "rate_limited", "email change rate limit");
+      if (result.reason === "no_account") throw new AppError(409, "no_email", "account has no address to change");
+      const [path, message] =
+        result.reason === "same_address"
+          ? ["email", EMAIL_CHANGE_SAME]
+          : result.reason === "password_needed"
+            ? ["password", EMAIL_CHANGE_PASSWORD_NEEDED]
+            : ["password", EMAIL_CHANGE_PASSWORD_WRONG];
+      throw new AppError(400, "validation", "email change refused", { issues: [{ code: "custom", path: [path], message }] });
+    }
+    if (testMode && result.link) devLinks.set(email.toLowerCase(), result.link);
+    return c.json({}, 202);
+  });
+
+  app.post("/email-change/confirm", originCheck(origins), validate(confirmEmailChangeSchema), async (c) => {
+    c.header("Cache-Control", "no-store");
+    const result = await confirmEmailChange(c.req.valid("json").token, readSessionCookie(c));
+    if (!result.ok && result.reason === "address_taken") throw new AppError(409, "address_taken", "address already in use");
+    if (!result.ok) throw new AppError(400, "link_invalid", "email change link refused");
+    return c.json<EmailChangeConfirmed>({ signedIn: result.signedIn });
   });
 
   // The set-password page posts the emailed token with the new password.

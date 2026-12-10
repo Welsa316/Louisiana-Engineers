@@ -59,3 +59,14 @@ export const SIGN_IN_FAILED_PATH = "/network/signin?error=link";
 
 /** Where a failed or canceled Google sign-in lands. */
 export const GOOGLE_SIGN_IN_FAILED_PATH = "/network/signin?error=google";
+
+/** `POST /api/auth/email-change/confirm`: whether this browser is still signed in to the account. */
+export interface EmailChangeConfirmed {
+  signedIn: boolean;
+}
+
+/** `GET /api/auth/account`: the signed-in account's own address, and whether it has a password. */
+export interface AccountSignIn {
+  email: string | null;
+  hasPassword: boolean;
+}

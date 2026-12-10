@@ -52,3 +52,21 @@ export type LoginInput = z.output<typeof loginSchema>;
 /** `POST /api/auth/dev-login` (registered only when `NODE_ENV = 'test'`). */
 export const devLoginSchema = z.object({ email: emailSchema });
 export type DevLoginInput = z.output<typeof devLoginSchema>;
+
+/**
+ * `POST /api/auth/email-change`: the new sign-in address, and the account's
+ * current password. An account that signs in only with Google has none, so
+ * the password may be empty; the server asks for it when the account has one.
+ */
+export const emailChangeSchema = z.object({
+  email: emailSchema,
+  password: z.string().max(passwordLimits.max, PASSWORD_TOO_LONG).default(""),
+});
+export type EmailChangeInput = z.input<typeof emailChangeSchema>;
+
+/** `POST /api/auth/email-change/confirm`: the token from the emailed link. */
+export const confirmEmailChangeSchema = z.object({ token: z.string().min(1).max(200) });
+
+export const EMAIL_CHANGE_SAME = "That is already your sign-in address";
+export const EMAIL_CHANGE_PASSWORD_NEEDED = "Enter your current password";
+export const EMAIL_CHANGE_PASSWORD_WRONG = "That is not your current password";

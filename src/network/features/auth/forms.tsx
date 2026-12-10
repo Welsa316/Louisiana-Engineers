@@ -102,7 +102,10 @@ export function EmailField({
   error,
   inputRef,
   autoFocus,
+  label = "Email",
 }: {
+  /** "Email" unless the form asks for a particular address. */
+  label?: string;
   value: string;
   onChange: (value: string) => void;
   error: string | null;
@@ -114,7 +117,7 @@ export function EmailField({
   return (
     <div className="field">
       <label className="field-label pn-field-label t-small" htmlFor={inputId}>
-        Email
+        {label}
       </label>
       <Input
         ref={inputRef}

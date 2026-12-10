@@ -66,7 +66,7 @@ Onboarding uses the public layout, so a person halfway through sign-up cannot si
 
 ## Status after the fixes
 
-Every finding above is fixed except the second half of 15, which is listed under "Still open". The regression specs are in `e2e/sign-out.spec.ts`. Each of them failed against the code from before the fixes.
+Every finding above is fixed. The second half of 15, changing the sign-in address, is described in its own section below. The regression specs are in `e2e/sign-out.spec.ts`. Each of them failed against the code from before the fixes.
 
 1. Signed-in members get Sign out in the public header, and in the Menu sheet on phones. The directory and profiles render inside the app shell for anyone who has finished onboarding, so the rail and tab bar stay put.
 2. The rail's sections scroll inside the rail, so Sign out stays on screen. At 1280×620 it now ends at 600px; before the fix it ended at 739px.
@@ -87,6 +87,14 @@ Every finding above is fixed except the second half of 15, which is listed under
 17. The desktop header no longer repeats Join as a nav link. Check-email's second link reads "Already set a password? Sign in" after Join.
 18. Sign-out also clears the join choice. The onboarding lead says that signing out clears saved answers. Clearing every account's drafts stays, as a deliberate choice for shared devices.
 
-### Still open
+### Changing the sign-in address (the rest of 15)
 
-- **Changing the sign-in email address.** This needs a confirm-the-new-address flow: a token sent to the new address, a notice to the old one, and session handling. Today Account settings points people to the organizers. It is roughly a day of work across a migration, two routes, two email templates and a settings form.
+Account settings now shows the address the member signs in with and lets them change it:
+
+- The member enters the new address and their current password. A Google-only account has no password, so the form does not ask for one. Wrong passwords count against the same hourly failure limit as signing in with the account's address.
+- A single-use link (60 minutes) goes to the new address, opening `/network/confirm-email`. The address changes only when the member presses "Use this address" there, so a mail scanner opening the link changes nothing. Only the newest request can be confirmed.
+- An address another account already uses gets the same answer as a free one; that address's owner is emailed instead, so the form cannot be used to find out who has an account.
+- Confirming spends any set-password link still out for the old address, ends every other session, keeps the confirming browser signed in when it is the member's, and tells the old address that the change happened. Neither notice names the other address.
+- Migration `0029_email_change.sql` adds `auth_tokens.user_id` and `replaced_email`, so the links also record every address the account used or asked for. The deletion sweep only knew the current address; a trigger now clears the emails, tokens and sign-in attempts of the earlier and unconfirmed ones too, unless another account holds that address now.
+
+Tests: `server/test/auth/email-change.test.ts` (each safeguard was removed in turn and its test failed) and `e2e/email-change.spec.ts`.

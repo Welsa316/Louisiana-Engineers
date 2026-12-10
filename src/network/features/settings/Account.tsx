@@ -1,17 +1,21 @@
 /**
  * Settings, Account (03 section 10; 02 section 8): signing in and out
- * (a link to change the password, Sign out), a copy of your data, and
+ * (a link to change the password, changing the sign-in address, Sign out),
+ * a copy of your data, and
  * deleting the account. Deleting asks the member to type their first name
  * (step 1), then `POST /api/me/deletion` hides the profile at once, closes
  * waiting requests and starts the 14-day grace period; the session then
  * says a deletion is scheduled, and the app shows only the grace screen.
  */
 
-import { useId, useState, type FormEvent } from "react";
+import { useId, useRef, useState, type FormEvent } from "react";
 import { useNavigate } from "react-router";
-import { Download, KeyRound } from "lucide-react";
+import { useQuery } from "@tanstack/react-query";
+import type { AccountSignIn } from "@shared/types/auth";
+import { AtSign, Download, KeyRound } from "lucide-react";
 import { confirmsDeletion, DELETION_FALLBACK_WORD } from "@shared/schemas/account";
 import { limits } from "@shared/limits";
+import { EMAIL_INVALID, EmailField, fieldIssue, networkOrServerText, PasswordField } from "../auth/forms";
 import { SignOutAction } from "../auth/shared";
 import { api, isApiError } from "../../lib/api";
 import { useMeta } from "../../lib/meta";
@@ -72,7 +76,10 @@ export function AccountSettings() {
  * one, sent to the account's own address (`POST /api/auth/password-link`),
  * so a borrowed session cannot change the password on its own.
  */
+const ACCOUNT_SIGN_IN_KEY = ["auth", "account"] as const;
+
 function SignInCard() {
+  const account = useQuery({ queryKey: ACCOUNT_SIGN_IN_KEY, queryFn: () => api<AccountSignIn>("/auth/account") });
   const [link, setLink] = useState<"idle" | "busy" | "sent" | "limited" | "failed">("idle");
   const sendLink = async () => {
     setLink("busy");
@@ -103,14 +110,124 @@ function SignInCard() {
           <Notice tone="warn">We could not send the link. Check your connection and try again.</Notice>
         ) : null}
       </div>
-      <p className="t-small text-fg-2 mt-4">
-        To sign in with a different email address, contact the MEST organizers through the{" "}
-        <a className="link" href="/contact">
-          contact page
-        </a>
-        ; changing it yourself is not available yet.
-      </p>
+      <ChangeAddress email={account.data?.email ?? null} hasPassword={account.data?.hasPassword ?? true} />
     </Card>
+  );
+}
+
+/**
+ * Moving the account to another sign-in address (`POST /api/auth/email-change`).
+ * Nothing changes until the member opens the link sent to the new address,
+ * so the confirmation says where to look and that the old address still
+ * works meanwhile.
+ */
+function ChangeAddress({ email: current, hasPassword }: { email: string | null; hasPassword: boolean }) {
+  const [open, setOpen] = useState(false);
+  const toggleRef = useRef<HTMLButtonElement>(null);
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [errors, setErrors] = useState<{ email: string | null; password: string | null }>({ email: null, password: null });
+  const [state, setState] = useState<{ step: "idle" | "busy" } | { step: "sent"; email: string } | { step: "failed"; text: string }>({
+    step: "idle",
+  });
+
+  const submit = async (event: FormEvent) => {
+    event.preventDefault();
+    const address = email.trim();
+    if (!address) {
+      setErrors({ email: EMAIL_INVALID, password: null });
+      return;
+    }
+    setErrors({ email: null, password: null });
+    setState({ step: "busy" });
+    try {
+      await api("/auth/email-change", { method: "POST", body: { email: address, password } });
+      setState({ step: "sent", email: address });
+      setOpen(false);
+      requestAnimationFrame(() => toggleRef.current?.focus());
+      setPassword("");
+      setEmail("");
+    } catch (error) {
+      const emailIssue = fieldIssue(error, "email");
+      const passwordIssue = fieldIssue(error, "password");
+      if (emailIssue || passwordIssue) {
+        setErrors({ email: emailIssue, password: passwordIssue });
+        setState({ step: "idle" });
+      } else if (isApiError(error, "rate_limited")) {
+        setState({ step: "failed", text: "Too many tries in the last hour. Wait a while, then try again." });
+      } else {
+        setState({ step: "failed", text: networkOrServerText(error) });
+      }
+    }
+  };
+
+  return (
+    <div className="pn-account-address mt-6 pt-6">
+      <h3 className="t-body font-medium">Your sign-in address</h3>
+      {current ? (
+        <p className="t-body mt-2 pn-account-email">{current}</p>
+      ) : null}
+      <p className="t-small text-fg-2 mt-2">
+        Only you see this address; it is never shown on your profile. To sign in with a different one, we send a link
+        to the new address. Your address changes when you open it, and every other device is signed out.
+      </p>
+      {state.step === "sent" ? (
+        <div role="status" className="mt-4">
+          <Notice tone="ok">
+            We sent a link to <strong>{state.email}</strong>. Open it within 60 minutes to finish. Until then, keep
+            signing in with your current address.
+          </Notice>
+        </div>
+      ) : null}
+      {open ? (
+        <form className="pn-form mt-5 grid gap-5 max-w-md" noValidate onSubmit={submit}>
+          <EmailField label="New sign-in address" value={email} onChange={setEmail} error={errors.email} autoFocus />
+          {hasPassword ? (
+            <PasswordField
+              label="Current password"
+              value={password}
+              onChange={setPassword}
+              autoComplete="current-password"
+              error={errors.password}
+            />
+          ) : null}
+          {state.step === "failed" ? (
+            <div role="alert">
+              <Notice tone="warn">{state.text}</Notice>
+            </div>
+          ) : null}
+          <div className="flex flex-wrap items-center gap-3">
+            <button type="submit" className="btn btn-solid btn-sm" disabled={state.step === "busy"}>
+              Send a confirmation link
+            </button>
+            <button
+              type="button"
+              className="btn btn-ghost btn-sm"
+              onClick={() => {
+                setOpen(false);
+                // The toggle comes back in the form's place; keep focus there.
+                requestAnimationFrame(() => toggleRef.current?.focus());
+              }}
+            >
+              Cancel
+            </button>
+          </div>
+        </form>
+      ) : (
+        <button
+          type="button"
+          className="btn btn-outline btn-sm mt-4"
+          ref={toggleRef}
+          onClick={() => {
+            setOpen(true);
+            if (state.step !== "sent") setState({ step: "idle" });
+          }}
+        >
+          <AtSign size={16} aria-hidden="true" />
+          {state.step === "sent" ? "Use a different address" : "Change sign-in address"}
+        </button>
+      )}
+    </div>
   );
 }
 

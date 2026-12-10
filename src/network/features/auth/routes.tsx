@@ -7,6 +7,7 @@
 
 import type { RouteObject } from "react-router";
 import { CheckEmail } from "./CheckEmail";
+import { ConfirmEmail } from "./ConfirmEmail";
 import { ForgotPassword } from "./ForgotPassword";
 import { Join } from "./Join";
 import { ScheduledForDeletion } from "./ScheduledForDeletion";
@@ -19,5 +20,6 @@ export const authRoutes: RouteObject[] = [
   { path: "join", element: <Join /> },
   { path: "forgot-password", element: <ForgotPassword /> },
   { path: "set-password", element: <SetPassword /> },
+  { path: "confirm-email", element: <ConfirmEmail /> },
   { path: "scheduled-for-deletion", element: <ScheduledForDeletion /> },
 ];

@@ -25,12 +25,12 @@ import { fieldIssue, networkOrServerText, PasswordField, useFinishSignIn } from 
 import { AuthSide } from "./shared";
 
 /** 32 random bytes as base64url, as the server makes them. */
-const TOKEN_SHAPE = /^[A-Za-z0-9_-]{43}$/;
+export const TOKEN_SHAPE = /^[A-Za-z0-9_-]{43}$/;
 
 export const PASSWORD_RULE = `At least ${passwordLimits.min} characters. A few words that mean something to you, but not to anyone else, make a strong one.`;
 
 /** Puts `<meta name="referrer" content="no-referrer">` in the head while the page is open. */
-function useNoReferrer() {
+export function useNoReferrer() {
   useLayoutEffect(() => {
     const existing = document.head.querySelector<HTMLMetaElement>('meta[name="referrer"]');
     const previous = existing?.getAttribute("content") ?? null;
