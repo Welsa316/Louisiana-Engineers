@@ -63,3 +63,30 @@ Onboarding uses the public layout, so a person halfway through sign-up cannot si
 - The professional review step previews the profile as a visitor and as a member.
 - Sign-out fully clears cached data, and nothing from the student leaked to the next sign-up on the same browser.
 - The forgot-password flow and the admin approval and notification loop worked first time.
+
+## Status after the fixes
+
+Every finding above is fixed except the second half of 15, which is listed under "Still open". The regression specs are in `e2e/sign-out.spec.ts`. Each of them failed against the code from before the fixes.
+
+1. Signed-in members get Sign out in the public header, and in the Menu sheet on phones. The directory and profiles render inside the app shell for anyone who has finished onboarding, so the rail and tab bar stay put.
+2. The rail's sections scroll inside the rail, so Sign out stays on screen. At 1280×620 it now ends at 600px; before the fix it ended at 739px.
+3. Onboarding uses the public header, which now carries Sign out.
+4. Sign out goes to the network home, which says "You are signed out." The router applies navigations in a transition, so the members-only page could render once more after the session cleared. Its guard now sends someone who has just signed out home rather than to sign in (`justSignedOut`). The "You are signed in" panels on Sign in and Join stay where they are.
+5. Sign-in returns to a validated internal `from` when the server would land the member on Home. Onboarding, deletion and admin landings still take priority.
+6. The main site header has a Sign in link, and shows "My dashboard" or "Finish signing up" when someone is signed in.
+7. Every Sign out button carries `aria-label` and `title`.
+8. Join's paths now read "I want a mentor" and "I want to mentor or be listed".
+9. Step 4 tells someone who leaves Mentorship off that they will not be listed under Find mentors.
+10. Ticking Mentorship ticks the directory too. Onboarding refuses mentoring without the directory, in the shared schema. The onboarding copy and the Profile settings copy now state the rule, and settings warn if the combination is left in place.
+11. A pending or declined mentor sees a "Mentoring" card that says when requests start. Mentorship settings say the same.
+12. A mentor's nav reads "Mentoring inbox" and "Requests I sent". On phones the third tab is "Inbox".
+13. Onboarding carries the mission confirmation over from Join.
+14. The session includes the first name. The rail, the phone header and the Menu sheets show it.
+15. Account settings has a "Signing in" card with Sign out and "Email me a link to change my password". The link comes from `POST /api/auth/password-link` and goes to the account's own address.
+16. The Menu sheet pads its bottom by `env(safe-area-inset-bottom)`.
+17. The desktop header no longer repeats Join as a nav link. Check-email's second link reads "Already set a password? Sign in" after Join.
+18. Sign-out also clears the join choice. The onboarding lead says that signing out clears saved answers. Clearing every account's drafts stays, as a deliberate choice for shared devices.
+
+### Still open
+
+- **Changing the sign-in email address.** This needs a confirm-the-new-address flow: a token sent to the new address, a notice to the old one, and session handling. Today Account settings points people to the organizers. It is roughly a day of work across a migration, two routes, two email templates and a settings form.
