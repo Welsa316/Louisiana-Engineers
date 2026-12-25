@@ -134,15 +134,15 @@ test.describe("directory", () => {
     await page.goto("/network/directory");
     await expect(results(page)).toHaveCount(14);
     const sheet = await openFilters(page);
-    const answered = page.waitForResponse((res) => res.url().includes("/api/directory?") && res.url().includes("experience=20"));
-    await sheet.getByRole("button", { name: "20 years or more" }).click();
+    const answered = page.waitForResponse((res) => res.url().includes("/api/directory?") && res.url().includes("mentoring=available"));
+    await sheet.getByRole("button", { name: "Available to mentor now" }).click();
     const { total: expected } = (await (await answered).json()) as { total: number };
     expect(expected).toBeGreaterThan(0);
     expect(expected).toBeLessThan(14);
     const apply = sheet.getByRole("button", { name: new RegExp(`^Show ${expected} results?$`) });
     await apply.click();
     await expect(sheet).toBeHidden();
-    await expect(page).toHaveURL(/[?&]experience=20%2B/);
+    await expect(page).toHaveURL(/[?&]mentoring=available/);
     await expect(results(page)).toHaveCount(expected);
     await expect(page.getByRole("button", { name: "Filters (1)" })).toBeVisible();
     await expectNoHorizontalOverflow(page);
@@ -188,9 +188,12 @@ test.describe("profile", () => {
       await expect(anon.getByText("linkedin.com", { exact: false })).toHaveCount(0);
       await expect(anon.getByRole("link", { name: "Sign in to request mentorship" })).toBeVisible();
       expect(contactCalls, "a visitor's page never asks for contact details").toEqual([]);
-      // The exact years stay private; the band shows.
-      await expect(anon.getByText("10 to 19 years")).toBeVisible();
-      await expect(anon.getByText("14 years")).toHaveCount(0);
+      // Other links are public; LinkedIn waits for sign-in. Years of experience are not on a profile.
+      await expect(anon.getByRole("link", { name: "github.com/example-layla-haddad" })).toHaveAttribute(
+        "href",
+        "https://github.com/example-layla-haddad",
+      );
+      await expect(anon.getByText(/\d+ years/)).toHaveCount(0);
       await expectNoHorizontalOverflow(anon);
     } finally {
       await visitor.close();

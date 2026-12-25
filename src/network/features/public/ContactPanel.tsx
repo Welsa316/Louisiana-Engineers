@@ -24,7 +24,7 @@ const METHOD: Record<ContactValue["method"], { label: string; copy: string; href
   phone: { label: "Phone", copy: "Copy phone number", href: (v) => `tel:${v.replace(/[^\d+]/g, "")}` },
 };
 
-const ORDER: ContactValue["method"][] = ["booking", "email", "linkedin", "phone"];
+const ORDER: ContactValue["method"][] = ["linkedin", "booking", "email", "phone"];
 
 /** A URL without its scheme and trailing slash, as people read it. */
 function shown(method: ContactValue["method"], value: string): string {

@@ -27,12 +27,12 @@ export const limits = {
   title: { min: 1, max: 120 },
   /** professional_details.organization */
   organization: { min: 1, max: 120 },
-  /** professional_details.years_experience (a number, not a length) */
-  yearsExperience: { min: 0, max: 60 },
   /** profile_expertise rows per profile; `tag` is expertise_tags.label */
   expertise: { min: 2, max: 12, tag: { min: 2, max: 40 } },
   /** items in professional_details.interests and student_details.interests */
   interests: { min: 0, max: 10, item: { min: 1, max: 40 } },
+  /** items in profiles.links (each a `fieldLimits.url`) */
+  links: { min: 0, max: 4 },
   /** education rows per profile */
   education: { min: 0, max: 6 },
   /** student_details.program and student_details.institution */

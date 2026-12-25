@@ -9,7 +9,7 @@
 
 import { useEffect, useId, useRef, useState } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
-import { disciplineById, experienceBands } from "@shared/taxonomy";
+import { disciplineById } from "@shared/taxonomy";
 import { regionLabel, topicLabel, useRegions, useTopics } from "../lib/vocabulary";
 import type { Filters } from "./directory";
 import { CheckRow, Chip } from "./ui";
@@ -136,7 +136,7 @@ export function FilterChips({
 }) {
   const topics = useTopics();
   const regions = useRegions();
-  const without = <K extends "disciplines" | "topics" | "experience">(key: K, value: string) =>
+  const without = <K extends "disciplines" | "topics">(key: K, value: string) =>
     onFilters({ ...filters, [key]: (filters[key] as string[]).filter((v) => v !== value) });
   const chips = [
     filters.mentorship !== "any" && (
@@ -167,11 +167,6 @@ export function FilterChips({
     ...filters.disciplines.map((id) => (
       <Chip key={`d-${id}`} pressed removable onClick={() => without("disciplines", id)}>
         {disciplineById(id)?.label ?? id}
-      </Chip>
-    )),
-    ...filters.experience.map((id) => (
-      <Chip key={`e-${id}`} pressed removable onClick={() => without("experience", id)}>
-        {experienceBands.find((b) => b.id === id)?.label ?? id}
       </Chip>
     )),
     ...filters.topics.map((id) => (

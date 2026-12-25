@@ -457,7 +457,7 @@ erDiagram
 | `notification_category` | `request`, `response`, `reminder`, `profile`, `report`, `account`, `admin_digest` | NOT-1, NOT-3 |
 | `slot_status` | `proposed`, `chosen`, `declined` | REL-5 |
 
-The experience bands in `taxonomy.ts` are not stored; the directory view derives `experience_band` (`0-2`, `3-9`, `10-19`, `20+` years) from `years_experience` so that the bands can change without a migration.
+Years of experience are no longer asked for or shown (0031). Numbers given before that stay in `years_experience`, readable only by their owner; `experience_band` in the views is always null.
 
 ### 4.3 Tables
 
@@ -475,9 +475,9 @@ One table of numbers, kept in `shared/limits.ts` and used three times: by the zo
 | `location` | 1..80 | `profiles.location` |
 | `title` | 1..120 | `professional_details.title` |
 | `organization` | 1..120 | `professional_details.organization` |
-| `yearsExperience` | 0..60 | `professional_details.years_experience` |
 | `expertise` | 2..12 tags, each 2..40 characters | `profile_expertise` rows per profile, `expertise_tags.label` |
 | `interests` | 0..10 items | `professional_details.interests`, `student_details.interests` |
+| `links` | 0..4 items | `profiles.links` |
 | `education` | 0..6 rows | `education` rows per profile |
 | `program` | 1..120 | `student_details.program`, `student_details.institution` |
 | `goals` | 20..600 | `student_details.goals` |
@@ -585,8 +585,9 @@ One row per account, created with `kind` null by the sign-in that creates the `u
 | `region` | text FK regions | Default `greater-new-orleans`. A trigger accepts a new or changed value only when that region is active, whoever writes it; a profile in a region retired later keeps it (Phase 4, 0020) |
 | `location` | text | City and state as the member writes it ("Metairie, LA"); `location` limit |
 | `bio` | text | `bio` limit |
-| `linkedin_url` | text, nullable | Validated URL on the `linkedin.com` host. Released only through `release_contact` when `linkedin` is among the shared methods; absent from the directory view |
+| `linkedin_url` | text, nullable | Validated URL on the `linkedin.com` host. Released only through `release_contact` when `linkedin` is among the shared methods, and a student's through `mentee_linkedin` to the mentor of an open request; absent from the directory view |
 | `website_url` | text, nullable | Optional personal site, `https` only; public with the profile |
+| `links` | text[] | Other links (GitHub, a portfolio), `links` limit, `https` only; public with a professional's profile, shown to the mentor asked for a student's |
 | `visibility` | visibility | Default `public` for professionals (the hybrid rule in section 5.4); `members` and `hidden` are opt-outs; always `hidden` for students |
 | `approval_state` | approval_state | Students are `approved` on completing onboarding; professionals start `pending` |
 | `mission_accepted_at` | timestamptz, nullable | Set by `complete_onboarding` when the member confirmed the mission statement from `src/content/site.ts`; protected from owner updates |
@@ -606,7 +607,7 @@ An owner-guard trigger rejects an owner's change to `approval_state`, `kind`, `a
 | `title` | text | `title` limit |
 | `organization` | text | `organization` limit. "Self-employed" and "Freelance" are valid |
 | `discipline_id` | text FK disciplines | One discipline |
-| `years_experience` | int | `yearsExperience` limit |
+| `years_experience` | int, nullable | Not asked for since 0031 |
 | `participation` | participation[] | Any combination; `directory` controls whether the profile is listed at all |
 | `interests` | text[] | `interests` limit, each max 40 |
 | `verified` | bool | Default false; set only by administrators (owner-guard trigger). A trigger clears it and audits `profile.affiliation_changed` when the owner changes `title` or `organization` on a verified row |
@@ -1008,7 +1009,7 @@ All functions below are `SECURITY DEFINER` with `SET search_path = public`, and 
 | `set_kind(kind profile_kind)` | Owner | Switches student to professional (enters the queue) or back; keeps saved profiles and open requests |
 | `set_mentorship_status(status mentor_status, resume_on date)` | Owner | `active` requires `mentoring` in participation; `paused` stores `resume_on` in `paused_until` |
 | `save_profile(id uuid)`, `unsave_profile(id uuid)` | Member | |
-| `release_contact(profile_id uuid)` | Member | Returns `{ method, value }` rows: `share_with_members` for any member, plus the `shared_methods` of an accepted relationship between the caller and that profile. `email` resolves to `contact_email` or `users.email`; `linkedin` to `profiles.linkedin_url`. Audits `contact.viewed` once per caller and profile |
+| `release_contact(profile_id uuid)` | Member who has finished sign-up | Returns `{ method, value }` rows: `share_with_members` for any member, plus the `shared_methods` of an accepted relationship between the caller and that profile. `email` resolves to `contact_email` or `users.email`; `linkedin` to `profiles.linkedin_url`. Audits `contact.viewed` once per caller and profile |
 | `touch_last_active()` | Owner | Updates `last_active_at` at most daily |
 | `create_mentorship_request(mentor uuid, kind request_kind, topic text, why text, goals text, format mentoring_format, mode meeting_mode, scheduling_note text)` | Member | Under `SELECT ... FOR UPDATE` on the mentor's settings row, checks in order: `platform_paused`; mentor listed and a member; for `mentorship`, status `active`, topic offered, accepted count below `max_active`; for `introduction`, `networking` in participation; caller's pending count below `pending_cap`; no pending or accepted pair; daily count below `daily_request_limit`. Raises `mest.platform_paused`, `mest.mentor_unavailable`, `mest.topic_not_offered`, `mest.mentor_full`, `mest.pending_cap`, `mest.duplicate` or `mest.rate_limited`. Sets `expires_at`; notifies the mentor (`request`, template `request-received`, email) |
 | `cancel_request(request_id uuid)` | Mentee | `pending` to `canceled`; notifies the mentor in-app only |
@@ -1202,7 +1203,7 @@ A single reference for the question that matters most. "Masked" means the row is
 - **Feedback comments** (Task 39): `admin_feedback` is for administrators for every region only.
 - **Still network-wide for any administrator**: the dashboard counts and the weekly administrator digest (aggregates, no names); the administrators list (`admin_roster`, administrators' names and scopes only); the tag and vocabulary lists, which are shared; and the administrator read policies on `audit_log`, `admin_roles` and `account_deletions`. `profile_access()` also still answers `visible` to any administrator; it decides `photo_for_profile` (photos are scoped separately), saving a profile and sending a request, not the reads above.
 
-`release_contact(profile_id)` is the single path by which a contact value leaves the database for another member. It checks `is_member()`, computes the allowed set (`share_with_members`, plus `shared_methods` when an accepted relationship exists between the caller and the profile), resolves each method's value, writes one `contact.viewed` audit entry per caller and profile, and returns `{ method, value }` rows. The directory view and the profile endpoint never include a contact column, so a bug in them cannot leak one.
+`release_contact(profile_id)` is the single path by which a contact value leaves the database for another member. It checks `is_member()` and that the caller has finished sign-up (0031), computes the allowed set (`share_with_members`, plus `shared_methods` when an accepted relationship exists between the caller and the profile), resolves each method's value, writes one `contact.viewed` audit entry per caller and profile, and returns `{ method, value }` rows. The directory view and the profile endpoint never include a contact column, so a bug in them cannot leak one.
 
 ## 6. Security and privacy
 
@@ -1246,7 +1247,7 @@ There is no payment provider, no analytics vendor and no messaging service.
 2. `request_account_deletion(false, null)` inserts an `account_deletions` row with `execute_after = now() + 14 days` and `previous_visibility` set, sets `visibility = hidden`, sets mentorship `off` (keeping `previous_status`), cancels every `pending` request they sent, declines every `pending` request they received with `decline_reason = 'member_left'` (the mentee is notified with template `request-declined`), and notifies the member (`account`, template `deletion-requested`, always emailed). The profile disappears from the directory immediately and `is_member()` is false for the rest of the grace period.
 3. Signing in during the grace period shows a single screen: "Your account is scheduled for deletion on [date]. Keep my account." Choosing it calls `cancel_account_deletion()`, which sets `canceled_at`, restores `previous_visibility` and the previous mentorship status, and notifies (`account`, template `deletion-canceled`).
 4. After the grace period, the `deletions` job calls `execute_account_deletion(id)` for each open row past `execute_after`:
-   - `profiles`: `first_name = 'Former'`, `last_name = 'member'`; `credentials`, `bio`, `location`, `linkedin_url`, `website_url` nulled; `anonymized_at = now()`. `kind` and `region` are kept for aggregate counts.
+   - `profiles`: `first_name = 'Former'`, `last_name = 'member'`; `credentials`, `bio`, `location`, `linkedin_url`, `website_url` nulled and `links` emptied; `anonymized_at = now()`. `kind` and `region` are kept for aggregate counts.
    - `professional_details`, `student_details`, `education`, `profile_expertise`, `mentorship_settings`, `mentor_topics`, `contact_preferences`, `saved_profiles` (both directions), `notifications`, `notification_preferences`: deleted.
    - `mentorship_requests` and `mentorship_relationships`: rows kept so the other party's history and the program statistics survive; `why`, `goals`, `scheduling_note`, `mentor_note` and `decline_reason` are replaced with an empty string. The foreign key now points at the tombstone, which displays as "Former member".
    - `meetings` and `availability_slots`: kept with `place` and `agenda` emptied; the leaver's open meetings and proposed times are closed (`close_meetings_of_departing`, 0014).

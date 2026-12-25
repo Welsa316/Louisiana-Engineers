@@ -91,11 +91,11 @@ export interface AdminReviewSnapshot {
   region?: string;
   bio?: string;
   websiteUrl?: string;
+  links?: string[];
   visibility?: Visibility;
   title?: string;
   organization?: string;
   disciplineId?: string;
-  yearsExperience?: number;
   participation?: string[];
   interests?: string[];
   expertise?: string[];

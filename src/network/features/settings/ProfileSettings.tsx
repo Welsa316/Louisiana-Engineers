@@ -57,12 +57,12 @@ interface Draft {
   bio: string;
   linkedinUrl: string;
   websiteUrl: string;
+  links: string[];
   interests: string[];
   // Professionals
   title: string;
   organization: string;
   disciplineId: string;
-  yearsExperience: string;
   expertise: string[];
   education: EducationDraft[];
   participation: ParticipationId[];
@@ -86,11 +86,11 @@ function toDraft(p: OwnProfile): Draft {
     bio: p.bio ?? "",
     linkedinUrl: p.linkedinUrl ?? "",
     websiteUrl: p.websiteUrl ?? "",
+    links: p.links,
     interests: [...(pro?.interests ?? student?.interests ?? [])],
     title: pro?.title ?? "",
     organization: pro?.organization ?? "",
     disciplineId: pro?.disciplineId ?? "",
-    yearsExperience: pro ? String(pro.yearsExperience) : "",
     expertise: pro ? pro.expertise.map((t) => t.label) : [],
     education: p.education.map((e) => ({ degree: e.degree, field: e.field, school: e.school, year: String(e.year) })),
     participation: [...(pro?.participation ?? [])],
@@ -127,6 +127,7 @@ function diff(p: OwnProfile, saved: Draft, draft: Draft): ProfilePatchInput {
   text("bio");
   text("linkedinUrl");
   text("websiteUrl");
+  if (!same(saved.links, draft.links)) patch.links = draft.links;
   if (!same(saved.interests, draft.interests)) patch.interests = draft.interests;
 
   if (p.kind === "professional") {
@@ -135,9 +136,6 @@ function diff(p: OwnProfile, saved: Draft, draft: Draft): ProfilePatchInput {
     if (fresh || saved.title.trim() !== draft.title.trim()) patch.title = draft.title.trim();
     if (fresh || saved.organization.trim() !== draft.organization.trim()) patch.organization = draft.organization.trim();
     if (fresh || saved.disciplineId !== draft.disciplineId) patch.disciplineId = draft.disciplineId;
-    if (fresh || saved.yearsExperience.trim() !== draft.yearsExperience.trim()) {
-      patch.yearsExperience = wholeNumber(draft.yearsExperience);
-    }
     if (!same(saved.expertise, draft.expertise)) patch.expertise = draft.expertise;
     if (!same(saved.education, draft.education)) {
       patch.education = draft.education.map((e) => ({
@@ -168,11 +166,11 @@ const LABELS: Record<string, string> = {
   bio: "Biography",
   linkedinUrl: "LinkedIn profile",
   websiteUrl: "Personal website",
+  links: "Other links",
   interests: "Professional interests",
   title: "Job title",
   organization: "Company or institution",
   disciplineId: "Discipline",
-  yearsExperience: "Years of experience",
   expertise: "Expertise",
   education: "Education",
   participation: "Participation",
@@ -191,16 +189,10 @@ for (let i = 0; i < limits.education.max; i++) {
 }
 const KNOWN = Object.keys(LABELS);
 
-const NUMBER_MESSAGE: Record<string, string> = {
-  yearsExperience: "Enter a whole number of years",
-};
-
 /** Friendlier text for the schema's type errors on number fields. */
 function issueMessage(path: readonly (string | number)[], message: string): string {
   if (/Expected number|nan/i.test(message)) {
-    const key = String(path[0]);
-    if (key === "education") return "Enter a four-digit year";
-    return NUMBER_MESSAGE[key] ?? "Enter a whole number";
+    return path[0] === "education" ? "Enter a four-digit year" : "Enter a whole number";
   }
   return message;
 }
@@ -402,8 +394,13 @@ function ProfileForm({ profile }: { profile: OwnProfile }) {
                 name="linkedinUrl"
                 label="LinkedIn profile"
                 optional
-                privacy="private"
-                hint="Shown only if you turn on LinkedIn under Privacy and contact."
+                privacy="members"
+                className="pn-form-span"
+                hint={
+                  professional
+                    ? "Never public. Signed-in members see it once LinkedIn is on under Privacy and contact."
+                    : "Mentors you send a request to can open it, so they can see who is asking."
+                }
                 error={errors.linkedinUrl}
               >
                 {(c) => (
@@ -422,7 +419,8 @@ function ProfileForm({ profile }: { profile: OwnProfile }) {
                 name="websiteUrl"
                 label="Personal website"
                 optional
-                privacy={professional ? "public" : "private"}
+                privacy={professional ? "public" : "members"}
+                className="pn-form-span"
                 error={errors.websiteUrl}
               >
                 {(c) => (
@@ -433,6 +431,29 @@ function ProfileForm({ profile }: { profile: OwnProfile }) {
                     placeholder="https://"
                     value={draft.websiteUrl}
                     onChange={(e) => set("websiteUrl", e.target.value)}
+                  />
+                )}
+              </SettingsField>
+              <SettingsField
+                form={FORM}
+                name="links"
+                label="Other links"
+                optional
+                privacy={professional ? "public" : "members"}
+                className="pn-form-span"
+                hint={`GitHub, Google Scholar, Instagram and so on. Up to ${limits.links.max}; press Enter after each.`}
+                error={errors.links}
+              >
+                {(c) => (
+                  <TagInput
+                    id={c.id}
+                    values={draft.links}
+                    onChange={(v) => set("links", v)}
+                    placeholder="https://github.com/..."
+                    max={limits.links.max}
+                    describedBy={c["aria-describedby"]}
+                    invalid={Boolean(errors.links)}
+                    removeLabel={(v) => `Remove ${v}`}
                   />
                 )}
               </SettingsField>
@@ -505,27 +526,6 @@ function ProfessionalFields({
                   </optgroup>
                 ))}
               </Select>
-            )}
-          </SettingsField>
-          <SettingsField
-            form={FORM}
-            name="yearsExperience"
-            label="Years of experience"
-            privacy="private"
-            hint="Others see a band, such as 10 to 19 years."
-            error={errors.yearsExperience}
-          >
-            {(c) => (
-              <Input
-                {...c}
-                type="number"
-                inputMode="numeric"
-                min={limits.yearsExperience.min}
-                max={limits.yearsExperience.max}
-                step={1}
-                value={draft.yearsExperience}
-                onChange={(e) => set("yearsExperience", e.target.value)}
-              />
             )}
           </SettingsField>
           <SettingsField

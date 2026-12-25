@@ -81,7 +81,6 @@ describe("profile detail seed", () => {
       verified: true,
       mentor_status: "active",
       has_capacity: true,
-      experience_band: "10-19",
     });
     expect(layla.tags).toContain("Levee design");
     // Fatima is paused until January; Ibrahim does not mentor.

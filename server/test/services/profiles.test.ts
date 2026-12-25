@@ -221,7 +221,7 @@ describe("own profile", () => {
       );
     }
     // The definer function answers for the caller only.
-    expect(await rowsAs(db.pool, other, "SELECT * FROM my_profile_private()")).toEqual([{ linkedin_url: null, years_experience: 5 }]);
+    expect(await rowsAs(db.pool, other, "SELECT * FROM my_profile_private()")).toEqual([{ linkedin_url: null, years_experience: null }]);
     expect(await rowsAs(db.pool, null, "SELECT * FROM my_profile_private()")).toEqual([]);
 
     // The owner clears it, which a LinkedIn contact method would forbid.
@@ -247,7 +247,6 @@ describe("own profile", () => {
       firstName: "Nour",
       credentials: "",
       title: "Senior Water Resources Engineer",
-      yearsExperience: 13,
       interests: ["Wetlands"],
       education: [{ degree: "MS", field: "Coastal Engineering", school: "A Gulf Coast university", year: 2015 }],
     });
@@ -256,7 +255,6 @@ describe("own profile", () => {
     expect(profile.firstName).toBe("Nour");
     expect(profile.credentials).toBeNull();
     expect(profile.professional?.title).toBe("Senior Water Resources Engineer");
-    expect(profile.professional?.yearsExperience).toBe(13);
     expect(profile.professional?.interests).toEqual(["Wetlands"]);
     expect(profile.education).toEqual([{ degree: "MS", field: "Coastal Engineering", school: "A Gulf Coast university", year: 2015 }]);
 
@@ -324,7 +322,6 @@ describe("kind", () => {
       title: "Engineer in training",
       organization: "Delta Drainage Partners",
       disciplineId: "civil",
-      yearsExperience: 0,
       participation: ["directory", "networking"],
       expertise: ["Stormwater", "Surveying"],
     });

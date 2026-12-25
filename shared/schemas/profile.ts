@@ -21,6 +21,7 @@ import {
   httpsUrlSchema,
   interestsSchema,
   linkedinUrlSchema,
+  linksSchema,
   locationSchema,
   nameSchema,
   organizationSchema,
@@ -30,7 +31,6 @@ import {
   studentGoalsSchema,
   titleSchema,
   topicsNeededSchema,
-  yearsExperienceSchema,
 } from "./common";
 
 export const profilePatchSchema = z
@@ -44,12 +44,12 @@ export const profilePatchSchema = z
     bio: clearable(bioSchema),
     linkedinUrl: clearable(linkedinUrlSchema),
     websiteUrl: clearable(httpsUrlSchema),
+    links: linksSchema.optional(),
     interests: interestsSchema.optional(),
     // Professionals
     title: titleSchema.optional(),
     organization: organizationSchema.optional(),
     disciplineId: slugSchema.optional(),
-    yearsExperience: yearsExperienceSchema.optional(),
     expertise: expertiseSchema.optional(),
     education: educationSchema.optional(),
     participation: participationListSchema.optional(),

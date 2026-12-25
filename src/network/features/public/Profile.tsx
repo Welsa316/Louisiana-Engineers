@@ -13,8 +13,8 @@
 import { useInAppShell } from "../../app/in-app";
 import { useId, type ReactNode } from "react";
 import { Link, useLocation, useParams } from "react-router";
-import { ArrowLeft, Briefcase, CalendarDays, Clock, GraduationCap, MapPin, ShieldCheck } from "lucide-react";
-import { audiences, experienceBands, participationOptions } from "@shared/taxonomy";
+import { ArrowLeft, Briefcase, Clock, GraduationCap, MapPin, ShieldCheck } from "lucide-react";
+import { audiences, participationOptions } from "@shared/taxonomy";
 import type { ProfileMentorship, ProfileView } from "@shared/types/directory";
 import type { ContactValue } from "@shared/types/profiles";
 import { useTopicLabels } from "../../lib/vocabulary";
@@ -23,6 +23,7 @@ import { useMeta } from "../../lib/meta";
 import type { SessionUser } from "@shared/types/auth";
 import { useSession } from "../../lib/session";
 import { Card, Empty, Monogram, Notice, Status } from "../../ui/ui";
+import { ProfileLinks } from "../../ui/profile-links";
 import "../../ui/directory-pages.css";
 import { ContactPanel, ContactPreview } from "./ContactPanel";
 import { displayName, initialsOf, type DirectoryMode } from "./Directory";
@@ -268,7 +269,6 @@ export function ProfileContent({
   const aboutId = useId();
   const firstName = profile.firstName ?? "This member";
   const name = displayName({ firstName: profile.firstName, lastName: profile.lastName });
-  const band = experienceBands.find((b) => b.id === profile.experienceBand)?.label;
   const openTo = profile.participation.filter((p) => p !== "directory");
   const Name = preview ? "h2" : "h1";
 
@@ -295,12 +295,6 @@ export function ProfileContent({
               <span>
                 <MapPin size={14} aria-hidden="true" />
                 {profile.location}
-              </span>
-            )}
-            {band && (
-              <span>
-                <CalendarDays size={14} aria-hidden="true" />
-                {band}
               </span>
             )}
             {profile.verified && (
@@ -377,6 +371,12 @@ export function ProfileContent({
                   </li>
                 ))}
               </ul>
+            </section>
+          )}
+          {(profile.websiteUrl || profile.links.length > 0) && (
+            <section className="pn-section">
+              <h2>Links</h2>
+              <ProfileLinks website={profile.websiteUrl} links={profile.links} />
             </section>
           )}
           {preview ? (

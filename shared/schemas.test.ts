@@ -5,7 +5,6 @@ import { configLimits, limits } from "./limits";
 import {
   audiences,
   contactMethods,
-  experienceBandFor,
   mentorshipTopics,
   participationOptions,
   topicById,
@@ -91,7 +90,6 @@ const professional = {
   title: "Senior Coastal Engineer",
   organization: "Gulf Coast Engineering",
   disciplineId: "coastal",
-  yearsExperience: 14,
   expertise: ["Hydraulic modeling", "Levee design"],
   interests: ["Wetland restoration"],
   education: [{ degree: "MS", field: "Civil Engineering", school: "LSU", year: 2010 }],
@@ -166,23 +164,6 @@ describe("taxonomy", () => {
     ]);
   });
 
-  it("experience_bands_follow_the_directory_view", () => {
-    expect([0, 2, 3, 9, 10, 19, 20, 60].map(experienceBandFor)).toEqual([
-      "0-2",
-      "0-2",
-      "3-9",
-      "3-9",
-      "10-19",
-      "10-19",
-      "20+",
-      "20+",
-    ]);
-  });
-});
-
-/* ------------------------------------------------------------- common */
-
-describe("common", () => {
   it("page_query_defaults_and_bounds", () => {
     expect(ok(pageQuerySchema, {})).toEqual({ page: 1, size: 20 });
     expect(ok(pageQuerySchema, { page: "2", size: "50" })).toEqual({ page: 2, size: 50 });
@@ -290,12 +271,17 @@ describe("professionalOnboardingSchema", () => {
   it("discipline_is_a_slug", () => {
     bad(s, { ...professional, disciplineId: "Coastal Engineering" }, ["disciplineId"]);
   });
-  it("years_experience_0_to_60_integer", () => {
-    ok(s, { ...professional, yearsExperience: 0 });
-    ok(s, { ...professional, yearsExperience: 60 });
-    bad(s, { ...professional, yearsExperience: 61 }, ["yearsExperience"]);
-    bad(s, { ...professional, yearsExperience: -1 }, ["yearsExperience"]);
-    bad(s, { ...professional, yearsExperience: 2.5 }, ["yearsExperience"]);
+  it("joining_does_not_need_years_of_experience", () => {
+    // An older page may still send it: ignored, not refused.
+    expect(ok(s, { ...professional, yearsExperience: 14 })).not.toHaveProperty("yearsExperience");
+  });
+  it("other_links_are_https_unique_and_at_most_4", () => {
+    const links = ["https://github.com/layla", "https://layla.example.org/work"];
+    expect(ok(s, { ...professional, links })).toMatchObject({ links });
+    expect(ok(s, professional)).toMatchObject({ links: [] });
+    bad(s, { ...professional, links: ["http://github.com/layla"] }, ["links", 0]);
+    bad(s, { ...professional, links: [links[0], links[0]] }, ["links"]);
+    bad(s, { ...professional, links: [1, 2, 3, 4, 5].map((n) => `https://example.test/${n}`) }, ["links"]);
   });
   it("expertise_2_to_12_tags_of_2_to_40_unique", () => {
     ok(s, { ...professional, expertise: tags(12) });
@@ -380,6 +366,9 @@ describe("professionalOnboardingSchema", () => {
     bad(s, { ...professional, linkedinUrl: undefined }, ["linkedinUrl"]);
   });
   it("linkedin_url_must_be_on_linkedin", () => {
+    expect(ok(s, { ...professional, linkedinUrl: "linkedin.com/in/layla" })).toMatchObject({
+      linkedinUrl: "https://linkedin.com/in/layla",
+    });
     ok(s, { ...professional, linkedinUrl: "https://linkedin.com/in/layla" });
     bad(s, { ...professional, linkedinUrl: "https://evil.example/linkedin.com" }, ["linkedinUrl"]);
     bad(s, { ...professional, linkedinUrl: "https://linkedin.com.evil.example/in/x" }, ["linkedinUrl"]);
@@ -436,7 +425,6 @@ describe("profilePatchSchema", () => {
     bad(s, { expertise: tags(13) }, ["expertise"]);
     bad(s, { goals: str(19) }, ["goals"]);
     bad(s, { topicsNeeded: [] }, ["topicsNeeded"]);
-    bad(s, { yearsExperience: 61 }, ["yearsExperience"]);
   });
   it("clears_optional_fields_with_empty_or_null", () => {
     expect(ok(s, { credentials: "", websiteUrl: null, linkedinUrl: "" })).toEqual({

@@ -265,8 +265,8 @@ describe("set_kind", () => {
     await runAs(
       db.pool,
       account,
-      `INSERT INTO professional_details (profile_id, title, organization, discipline_id, years_experience, participation, interests)
-       VALUES (app_uid(), 'Engineer in training', 'Delta Drainage', 'civil', 0, '{directory}', '{}')`,
+      `INSERT INTO professional_details (profile_id, title, organization, discipline_id, participation, interests)
+       VALUES (app_uid(), 'Engineer in training', 'Delta Drainage', 'civil', '{directory}', '{}')`,
     );
     const review = await openReview();
     expect(review.rowCount).toBe(1);

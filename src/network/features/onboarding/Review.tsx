@@ -3,8 +3,8 @@
  * member would see it, side by side on wider screens and as two tabs on a
  * phone. Students see who can read their profile instead (mentors they
  * request; nobody browses students). Built from the form values with the
- * same rules the server applies: experience shows as a band, contact details
- * are never public, members see only the methods shared with them.
+ * same rules the server applies: contact details are never public,
+ * members see only the methods shared with them.
  */
 
 import { useState, type RefObject } from "react";
@@ -13,12 +13,11 @@ import {
   audiences,
   contactMethods,
   disciplineById,
-  experienceBandFor,
-  experienceBands,
   participationOptions,
   type ContactMethodId,
 } from "@shared/taxonomy";
 import { topicLabel, useTopics } from "../../lib/vocabulary";
+import { ProfileLinks } from "../../ui/profile-links";
 import { Monogram, Notice, Segmented } from "../../ui/ui";
 import { StepHeading } from "./CommonSteps";
 import { stepLabels, type OnboardingValues, type StepId } from "./form";
@@ -52,9 +51,19 @@ function contactLine(values: OnboardingValues, method: ContactMethodId): string 
   }
 }
 
+/** The links this viewer gets. A professional's LinkedIn is a contact method, listed with those. */
+function PreviewLinks({ values, linkedin = false }: { values: OnboardingValues; linkedin?: boolean }) {
+  const own = linkedin ? values.linkedinUrl.trim() : "";
+  if (!own && !values.websiteUrl.trim() && !values.links.length) return null;
+  return (
+    <div className="onb-preview-section">
+      <h3>Links</h3>
+      <ProfileLinks linkedin={own || null} website={values.websiteUrl.trim() || null} links={values.links} />
+    </div>
+  );
+}
+
 function ProfessionalCard({ values, viewer }: { values: OnboardingValues; viewer: Viewer }) {
-  const years = Number(values.yearsExperience);
-  const band = Number.isFinite(years) && values.yearsExperience.trim() !== "" ? experienceBandFor(years) : null;
   const mentoring = values.participation.includes("mentoring");
   const shared = values.contact.shareWithMembers.filter((m) => m !== "mest" && values.contact.methods.includes(m));
   const discipline = disciplineById(values.disciplineId)?.label;
@@ -80,9 +89,7 @@ function ProfessionalCard({ values, viewer }: { values: OnboardingValues; viewer
         </div>
       </div>
       <p className="onb-preview-sub">
-        {[discipline, values.location.trim(), band ? experienceBands.find((b) => b.id === band)?.label : null]
-          .filter(Boolean)
-          .join(" · ")}
+        {[discipline, values.location.trim()].filter(Boolean).join(" · ")}
       </p>
       {values.bio.trim() ? <p className="onb-preview-bio">{values.bio.trim()}</p> : null}
       {values.expertise.length ? (
@@ -126,6 +133,7 @@ function ProfessionalCard({ values, viewer }: { values: OnboardingValues; viewer
           </ul>
         </div>
       ) : null}
+      <PreviewLinks values={values} />
       <div className="onb-preview-section">
         <h3>How to reach them</h3>
         {viewer === "visitor" ? (
@@ -180,6 +188,7 @@ function StudentCard({ values, viewer }: { values: OnboardingValues; viewer: Vie
           <p>{values.interests.join(", ")}</p>
         </div>
       ) : null}
+      <PreviewLinks values={values} linkedin />
       <p className="onb-preview-empty">Your email address and the topics you chose are never shown.</p>
     </>
   );
@@ -249,9 +258,9 @@ export function ReviewStep({
 
         {student ? null : (
           <Notice>
-            Listed as <strong>{values.visibility === "public" ? "Public" : "Members only"}</strong>. Your exact years of
-            experience{values.contact.methods.includes("phone") ? ", your phone number unless you show it to members," : ""} and
-            your mentee cap stay private. Change any of it later in settings.
+            Listed as <strong>{values.visibility === "public" ? "Public" : "Members only"}</strong>. Your mentee cap
+            {values.contact.methods.includes("phone") ? " and your phone number, unless you show it to members, stay" : " stays"} private.
+            Change any of it later in settings.
           </Notice>
         )}
 

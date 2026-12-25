@@ -12,6 +12,7 @@ import { limits } from "@shared/limits";
 import { participationOptions, topicById, verifiedMethodOptions, audiences } from "@shared/taxonomy";
 import type { AdminReviewDetail } from "@shared/types/admin";
 import type { ReviewDecision, VerifiedMethod } from "@shared/types/common";
+import { ProfileLinks } from "../../ui/profile-links";
 import { Drawer, Monogram, Notice, Select, Status, fmtDate } from "../../ui/ui";
 import { adminErrorText, personInitials, personName, useAdminAction, useReview } from "./api";
 
@@ -204,9 +205,6 @@ function ReviewBody({ data }: { data: AdminReviewDetail }) {
           <div className="pn-row-meta">{[s.organization ?? data.organization, s.location].filter(Boolean).join(" · ")}</div>
           <div className="pn-tags mt-3">
             {data.disciplineLabel ? <span className="pn-tag pn-tag-quiet">{data.disciplineLabel}</span> : null}
-            {typeof s.yearsExperience === "number" ? (
-              <span className="pn-tag pn-tag-quiet">{s.yearsExperience} yrs</span>
-            ) : null}
             <span className="pn-tag pn-tag-quiet">{VISIBILITY_LABEL[s.visibility ?? data.visibility]}</span>
           </div>
         </div>
@@ -247,6 +245,13 @@ function ReviewBody({ data }: { data: AdminReviewDetail }) {
               </li>
             ))}
           </ul>
+        </section>
+      ) : null}
+
+      {s.websiteUrl || s.links?.length ? (
+        <section>
+          <h3 className="pn-kicker pn-kicker-plain mb-3">Links</h3>
+          <ProfileLinks website={s.websiteUrl ?? null} links={s.links ?? []} />
         </section>
       ) : null}
 

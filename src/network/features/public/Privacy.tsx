@@ -44,7 +44,7 @@ const SECTIONS: DraftSection[] = [
             </>,
             <>
               <strong className="text-fg">Your profile:</strong> what you enter when you join. For professionals: name,
-              credentials, title, organization, discipline, years of experience, expertise, bio, education, location,
+              credentials, title, organization, discipline, expertise, bio, education, location,
               links and your mentorship offer. For students: program, level, institution, goals, interests and the topics
               you want help with.
             </>,
@@ -78,14 +78,16 @@ const SECTIONS: DraftSection[] = [
             <>
               <strong className="text-fg">Anyone, signed in or not:</strong> an approved professional profile that is
               public, which is the default. It shows your name, credentials, title, organization, discipline, expertise,
-              bio, education, location, website and mentorship offer.
+              bio, education, location, website and other links, and mentorship offer. Your LinkedIn link is not part of it.
             </>,
             <>
               <strong className="text-fg">Signed-in members:</strong> profiles set to members only, and the contact
-              methods each professional chose to show members. Your phone number is shown only if you add it.
+              methods each professional chose to show members, LinkedIn included. Nobody gets an email address or phone
+              number until they have confirmed their email and finished signing up. Your phone number is shown only if you add it.
             </>,
             <>
-              <strong className="text-fg">A mentor you ask for help:</strong> your student profile and your request.
+              <strong className="text-fg">A mentor you ask for help:</strong> your student profile, any links you added
+              (LinkedIn included) and your request.
               Student profiles are never listed in the directory.
             </>,
             <>

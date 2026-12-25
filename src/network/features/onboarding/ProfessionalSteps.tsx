@@ -74,25 +74,6 @@ export function WorkStep({ headingRef, err }: StepProps) {
           {(a11y) => <Input {...a11y} {...register("organization")} autoComplete="organization" />}
         </OnbField>
         <OnbField
-          id={fieldId("yearsExperience")}
-          label="Years of experience"
-          privacy="public"
-          error={err("yearsExperience")}
-          hint="Shown as a range, such as 10 to 19 years. The exact number stays private."
-        >
-          {(a11y) => (
-            <Input
-              {...a11y}
-              {...register("yearsExperience")}
-              type="number"
-              min={limits.yearsExperience.min}
-              max={limits.yearsExperience.max}
-              inputMode="numeric"
-            />
-          )}
-        </OnbField>
-
-        <OnbField
           id={fieldId("expertise")}
           label="Areas of expertise"
           privacy="public"
@@ -403,7 +384,7 @@ export function ContactStep({ headingRef, err }: StepProps) {
     <>
       <StepHeading
         headingRef={headingRef}
-        lead="Methods you use are handed to mentees you accept. Methods you also show to signed-in members appear on your profile for them. Everything starts off except Requests through MEST."
+        lead="Methods you use are handed to mentees you accept. Methods you also show to signed-in members appear on your profile for them. LinkedIn is on if you added your link; email and phone stay off until you turn them on."
       >
         How people reach you.
       </StepHeading>

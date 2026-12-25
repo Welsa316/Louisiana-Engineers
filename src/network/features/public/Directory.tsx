@@ -155,7 +155,6 @@ export function Directory({ mode = "directory" }: { mode?: DirectoryMode }) {
                 >
                   <option value="relevance">Relevance</option>
                   <option value="name">Last name</option>
-                  <option value="experience">Most experienced</option>
                   <option value="recent">Recently active</option>
                 </Select>
               </label>

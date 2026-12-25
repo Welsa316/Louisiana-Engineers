@@ -149,7 +149,7 @@ describe("GET /api/directory: who is listed", () => {
   });
 
   it("never carries contact columns, the LinkedIn link, exact years or max_active", async () => {
-    const id = await pro({ email: "layla.private@example.test", yearsExperience: 13 });
+    const id = await pro({ email: "layla.private@example.test" });
     await asSystem(db.pool, async (client) => {
       await client.query("UPDATE profiles SET linkedin_url = 'https://www.linkedin.com/in/layla-private' WHERE id = $1", [id]);
       await client.query(
@@ -163,8 +163,7 @@ describe("GET /api/directory: who is listed", () => {
     expect(text).not.toContain("layla.private");
     expect(text).not.toContain("linkedin.com");
     expect(text).not.toContain("5045550100");
-    expect(text).not.toMatch(/yearsExperience|maxActive|max_active/);
-    expect(text).toContain('"experienceBand":"10-19"');
+    expect(text).not.toMatch(/experience|maxActive|max_active/i);
   });
 });
 
@@ -198,18 +197,17 @@ describe("GET /api/directory: search, filters and sort", () => {
     expect((await directory("q=nothing-matches-this")).total).toBe(0);
   });
 
-  it("experience_location_verified_filters", async () => {
-    const junior = await pro({ yearsExperience: 1, location: "Metairie, LA" });
-    const mid = await pro({ yearsExperience: 12, location: "New Orleans, LA", affiliationVerified: true });
-    const senior = await pro({ yearsExperience: 25, location: "Baton Rouge, LA", affiliationVerified: true });
+  it("location_and_verified_filters", async () => {
+    const metairie = await pro({ location: "Metairie, LA" });
+    const orleans = await pro({ location: "New Orleans, LA", affiliationVerified: true });
+    const rouge = await pro({ location: "Baton Rouge, LA", affiliationVerified: true });
 
-    expect(ids(await directory("experience=0-2"))).toEqual([junior]);
-    expect(ids(await directory("experience[]=10-19&experience[]=20%2B"))).toEqual(sorted([mid, senior]));
-    expect(ids(await directory("location=orleans"))).toEqual([mid]);
+    expect(ids(await directory("location=orleans"))).toEqual([orleans]);
     expect(ids(await directory("location=%25"))).toEqual([]);
-    expect(ids(await directory("verified=1"))).toEqual(sorted([mid, senior]));
-    expect(ids(await directory("verified=1&experience=20%2B&location=rouge"))).toEqual([senior]);
-    expect((await directory("experience=3-9")).total).toBe(0);
+    expect(ids(await directory("verified=1"))).toEqual(sorted([orleans, rouge]));
+    expect(ids(await directory("verified=1&location=rouge"))).toEqual([rouge]);
+    // An address saved before the experience filter went away still opens the directory.
+    expect(ids(await directory("experience=20%2B"))).toEqual(sorted([metairie, orleans, rouge]));
   });
 
   it("filters by discipline, tag, participation, mentoring, topic and audience", async () => {
@@ -263,13 +261,12 @@ describe("GET /api/directory: search, filters and sort", () => {
     ]);
   });
 
-  it("sorts by name, experience, recent activity and default relevance", async () => {
-    const a = await pro({ firstName: "Zed", lastName: "Abbas", yearsExperience: 4, lastActiveDaysAgo: 30 });
-    const b = await pro({ firstName: "Amal", lastName: "Bakr", yearsExperience: 30, lastActiveDaysAgo: 1 });
+  it("sorts by name, recent activity and default relevance", async () => {
+    const a = await pro({ firstName: "Zed", lastName: "Abbas", lastActiveDaysAgo: 30 });
+    const b = await pro({ firstName: "Amal", lastName: "Bakr", lastActiveDaysAgo: 1 });
     const c = await pro({
       firstName: "Hana",
       lastName: "Cole",
-      yearsExperience: 10,
       lastActiveDaysAgo: 60,
       participation: ["directory", "mentoring"],
       mentor: { status: "active" },
@@ -277,7 +274,6 @@ describe("GET /api/directory: search, filters and sort", () => {
 
     const order = async (query: string) => (await directory(query)).items.map((item) => item.id);
     expect(await order("sort=name")).toEqual([a, b, c]);
-    expect(await order("sort=experience")).toEqual([b, c, a]);
     expect(await order("sort=recent")).toEqual([b, a, c]);
     // Mentors with a free slot first, then the most recently active.
     expect(await order("")).toEqual([c, b, a]);
@@ -299,7 +295,7 @@ describe("GET /api/directory: search, filters and sort", () => {
   });
 
   it("rejects malformed queries with 400 validation", async () => {
-    for (const query of ["size=51", "size=0", "page=0", "sort=random", "mentoring=yes", "experience=5-7", "participation=lurking", "q=" + "x".repeat(201)]) {
+    for (const query of ["size=51", "size=0", "page=0", "sort=random", "mentoring=yes", "sort=experience", "participation=lurking", "q=" + "x".repeat(201)]) {
       const res = await get(`/api/directory?${query}`);
       expect(res.status, query).toBe(400);
       expect(((await res.json()) as { code: string }).code).toBe("validation");
@@ -451,7 +447,6 @@ describe("GET /api/profiles/:id", () => {
   it("returns the public profile with education, tags and the mentorship offer, and nothing private", async () => {
     const id = await pro({
       email: "private.address@example.test",
-      yearsExperience: 7,
       tags: ["Levee design", "Hydraulic modeling"],
       participation: ["directory", "mentoring"],
       mentor: { status: "paused", topics: ["professional-licensure"], audience: ["undergrad"] },
@@ -477,7 +472,6 @@ describe("GET /api/profiles/:id", () => {
       id,
       isOwner: false,
       bio: FIXTURE_BIO,
-      experienceBand: "3-9",
       tags: ["Hydraulic modeling", "Levee design"],
       education: [{ degree: "BS", field: "Civil Engineering", school: "A Louisiana university", year: 2015 }],
       mentorship: {
@@ -492,7 +486,7 @@ describe("GET /api/profiles/:id", () => {
     expect(text).not.toContain("private.address");
     expect(text).not.toContain("private-link");
     expect(text).not.toContain("private-booking");
-    expect(text).not.toMatch(/yearsExperience|maxActive|linkedin/i);
+    expect(text).not.toMatch(/yearsExperience|experienceBand|maxActive|linkedin/i);
   });
 
   it("answers 404 for unknown, malformed, student, hidden and administrator-hidden ids", async () => {

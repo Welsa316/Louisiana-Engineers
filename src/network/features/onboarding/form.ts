@@ -61,6 +61,8 @@ export interface OnboardingValues {
   bio: string;
   linkedinUrl: string;
   websiteUrl: string;
+  /** GitHub, a portfolio and so on. */
+  links: string[];
   /** Students and professionals both list interests. */
   interests: string[];
   // Step 3b, students
@@ -73,7 +75,6 @@ export interface OnboardingValues {
   title: string;
   organization: string;
   disciplineId: string;
-  yearsExperience: string;
   expertise: string[];
   education: EducationValues[];
   participation: ParticipationId[];
@@ -98,6 +99,7 @@ export function defaultValues(kind: ProfileKind | "" = ""): OnboardingValues {
     bio: "",
     linkedinUrl: "",
     websiteUrl: "",
+    links: [],
     interests: [],
     program: "",
     level: "",
@@ -107,7 +109,6 @@ export function defaultValues(kind: ProfileKind | "" = ""): OnboardingValues {
     title: "",
     organization: "",
     disciplineId: "",
-    yearsExperience: "",
     expertise: [],
     education: [],
     participation: ["directory", "networking"],
@@ -148,11 +149,11 @@ export function valuesFromProfile(profile: OwnProfile): OnboardingValues {
     bio: profile.bio ?? "",
     linkedinUrl: profile.linkedinUrl ?? "",
     websiteUrl: profile.websiteUrl ?? "",
+    links: profile.links,
     interests: pro?.interests ?? profile.student?.interests ?? [],
     title: pro?.title ?? "",
     organization: pro?.organization ?? "",
     disciplineId: pro?.disciplineId ?? "",
-    yearsExperience: pro ? String(pro.yearsExperience) : "",
     expertise: pro?.expertise.filter((t) => t.status !== "rejected").map((t) => t.label) ?? [],
     education: profile.education.map((e) => ({ degree: e.degree, field: e.field, school: e.school, year: String(e.year) })),
     participation: pro?.participation ?? base.participation,
@@ -181,6 +182,23 @@ export function valuesFromProfile(profile: OwnProfile): OnboardingValues {
   };
 }
 
+/**
+ * The contact choices after the LinkedIn link changed. Adding a link means
+ * wanting it seen, so LinkedIn is turned on and shown to signed-in members;
+ * taking it away turns it off. Editing a link leaves the choices alone.
+ */
+export function contactForLinkedin(contact: ContactValues, before: string, after: string): ContactValues {
+  const had = before.trim() !== "";
+  const has = after.trim() !== "";
+  if (had === has) return contact;
+  const without = (list: ContactMethodId[]) => list.filter((m) => m !== "linkedin");
+  return {
+    ...contact,
+    methods: has ? [...without(contact.methods), "linkedin"] : without(contact.methods),
+    shareWithMembers: has ? [...without(contact.shareWithMembers), "linkedin"] : without(contact.shareWithMembers),
+  };
+}
+
 /* ----------------------------------------------------------------- payload */
 
 /** "" stays undefined (the schema then says it is required); anything else is read as a number. */
@@ -201,6 +219,7 @@ export function toPayload(values: OnboardingValues): Record<string, unknown> {
     bio: values.bio,
     linkedinUrl: values.linkedinUrl,
     websiteUrl: values.websiteUrl,
+    links: values.links,
     interests: values.interests,
   };
   if (values.kind === "student") {
@@ -224,7 +243,6 @@ export function toPayload(values: OnboardingValues): Record<string, unknown> {
     title: values.title,
     organization: values.organization,
     disciplineId: values.disciplineId,
-    yearsExperience: toNumber(values.yearsExperience),
     expertise: values.expertise,
     education: values.education.map((e) => ({ ...e, year: toNumber(e.year) })),
     participation: values.participation,
@@ -293,11 +311,11 @@ function stepFields(step: StepId, values: OnboardingValues): string[] | null {
     case "who":
       return ["kind", "acceptMission"];
     case "basics":
-      return ["firstName", "lastName", "credentials", "location", "region", "bio", "linkedinUrl", "websiteUrl"];
+      return ["firstName", "lastName", "credentials", "location", "region", "bio", "linkedinUrl", "websiteUrl", "links"];
     case "studies":
       return ["program", "level", "institution", "goals", "interests", "topicsNeeded"];
     case "work":
-      return ["title", "organization", "disciplineId", "yearsExperience", "expertise", "interests", "education"];
+      return ["title", "organization", "disciplineId", "expertise", "interests", "education"];
     case "participation":
       return ["participation"];
     case "mentorship":
@@ -320,7 +338,7 @@ export interface FieldIssue {
   message: string;
 }
 
-const LIST_FIELDS = new Set(["expertise", "interests", "topicsNeeded", "participation"]);
+const LIST_FIELDS = new Set(["links", "expertise", "interests", "topicsNeeded", "participation"]);
 
 /** The field a zod issue belongs to. */
 function fieldName(path: (string | number)[]): string {
@@ -383,7 +401,7 @@ export function validate(values: OnboardingValues): { issues: FieldIssue[]; payl
     let message = plainMessage(issue, name);
     const index = issue.path[1];
     if (LIST_FIELDS.has(name) && typeof index === "number") {
-      const list = values[name as "expertise" | "interests"] as string[] | undefined;
+      const list = values[name as "links" | "expertise" | "interests"] as string[] | undefined;
       const item = list?.[index];
       if (item) message = `"${item}": ${message}`;
     }
@@ -434,6 +452,7 @@ const LABELS: Record<string, string> = {
   bio: "Short biography",
   linkedinUrl: "LinkedIn link",
   websiteUrl: "Website",
+  links: "Other links",
   interests: "Interests",
   program: "Program",
   level: "Where you are",
@@ -443,7 +462,6 @@ const LABELS: Record<string, string> = {
   title: "Job title",
   organization: "Company or institution",
   disciplineId: "Discipline",
-  yearsExperience: "Years of experience",
   expertise: "Areas of expertise",
   education: "Education",
   participation: "Taking part",

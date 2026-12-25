@@ -113,7 +113,7 @@ export function settingsErrorText(error: unknown): string {
   if (isApiError(error, "invalid_education")) return "Check the education entries: each needs a degree, field, school and year.";
   if (isApiError(error, "bio_required")) return "A professional profile needs a biography of at least 120 characters.";
   if (isApiError(error, "professional_details_required")) {
-    return "Fill in your title, organization, discipline and years of experience together.";
+    return "Fill in your title, organization and discipline together.";
   }
   if (isApiError(error, "student_details_required")) {
     return "Fill in your program, level, institution, goals and topics together.";

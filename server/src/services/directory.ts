@@ -1,7 +1,6 @@
 import { z } from "zod";
 import { paging } from "@shared/limits";
 import { audienceIds, participationIds } from "@shared/taxonomy";
-import { experienceBandIds } from "@shared/types/common";
 import type { Education } from "@shared/types/profiles";
 import { photoUrl } from "@shared/types/photos";
 import {
@@ -19,7 +18,7 @@ import type { Db } from "../db/tx";
  * `withUser` transaction and reads the `directory_entries` and
  * `profile_entries` views, so the row policies decide who sees which
  * profile; nothing here selects a contact column, `profiles.linkedin_url`,
- * the exact years of experience or `max_active`.
+ * or `max_active`.
  */
 
 /* --------------------------------------------------------------- query */
@@ -45,7 +44,6 @@ export const directoryQuerySchema = z.object({
   discipline: list(slug),
   tag: list(slug),
   topic: list(slug),
-  experience: list(z.enum(experienceBandIds)),
   location: single(z.string().trim().max(80).optional()),
   region: single(slug.optional()),
   verified: single(z.enum(["1", "true", "0", "false"]).optional()).transform((v) => v === "1" || v === "true"),
@@ -59,7 +57,7 @@ export const directoryQuerySchema = z.object({
 
 export type DirectorySearch = z.output<typeof directoryQuerySchema>;
 
-const LIST_KEYS = ["discipline", "tag", "topic", "experience", "participation"] as const;
+const LIST_KEYS = ["discipline", "tag", "topic", "participation"] as const;
 
 /**
  * The raw query string as the schema reads it: list filters gather every
@@ -144,7 +142,6 @@ function filters(where: Where, search: DirectorySearch, text: TextSearch | null,
     where.add(`e.discipline_id = ANY (${where.param(search.discipline)}::text[])`);
   }
   if (search.tag.length) where.add(`e.tag_slugs && ${where.param(search.tag)}::text[]`);
-  if (search.experience.length) where.add(`e.experience_band = ANY (${where.param(search.experience)}::text[])`);
   if (search.location) {
     where.add(`e.location ILIKE '%' || ${where.param(likeLiteral(search.location))} || '%'`);
   }
@@ -164,9 +161,6 @@ function orderBy(search: DirectorySearch, rank: string | null): string {
   switch (search.sort) {
     case "name":
       return tail;
-    case "experience":
-      // By band, never exact years: order within a band would reveal them.
-      return `CASE e.experience_band WHEN '20+' THEN 4 WHEN '10-19' THEN 3 WHEN '3-9' THEN 2 WHEN '0-2' THEN 1 END DESC NULLS LAST, ${tail}`;
     case "recent":
       return `e.last_active_at DESC NULLS LAST, ${tail}`;
     case "relevance":
@@ -188,7 +182,6 @@ export interface EntryRow {
   discipline_label: string | null;
   discipline_group: DirectoryEntry["disciplineGroup"];
   location: string | null;
-  experience_band: DirectoryEntry["experienceBand"];
   verified: boolean;
   tags: string[];
   participation: DirectoryEntry["participation"];
@@ -211,12 +204,12 @@ export const PHOTO_VERSION_COLUMN = `
 
 /**
  * The card columns, read from `directory_entries e` (the suggested mentors
- * reuse them). Never `years_experience`, a contact column or the LinkedIn link.
+ * reuse them). Never a contact column or the LinkedIn link.
  */
 export const ENTRY_COLUMNS = `
   e.id, e.first_name, e.last_name, e.credentials, e.title, e.organization,
   e.discipline_id, e.discipline_label, e.discipline_group::text AS discipline_group,
-  e.location, e.experience_band, e.verified, e.tags, e.participation,
+  e.location, e.verified, e.tags, e.participation,
   e.visibility::text AS visibility, e.mentor_status::text AS mentor_status,
   e.mentor_topics, e.audience, e.has_capacity, e.last_active_at,${PHOTO_VERSION_COLUMN}`;
 
@@ -232,7 +225,6 @@ export function toEntry(row: EntryRow): DirectoryEntry {
     disciplineLabel: row.discipline_label,
     disciplineGroup: row.discipline_group,
     location: row.location,
-    experienceBand: row.experience_band,
     verified: row.verified,
     tags: row.tags,
     participation: row.participation,
@@ -323,12 +315,12 @@ interface ProfileRow {
   location: string | null;
   bio: string | null;
   website_url: string | null;
+  links: string[];
   title: string | null;
   organization: string | null;
   discipline_id: string | null;
   discipline_label: string | null;
   discipline_group: ProfileView["disciplineGroup"];
-  experience_band: ProfileView["experienceBand"];
   verified: boolean;
   tags: string[];
   interests: string[];
@@ -355,9 +347,9 @@ interface ProfileRow {
 export async function getProfile(db: Db, id: string): Promise<ProfileView | null> {
   const row = await db.maybeOne<ProfileRow>(
     `SELECT e.id, e.approval_state::text AS approval_state, e.visibility::text AS visibility,
-            e.first_name, e.last_name, e.credentials, e.region, e.location, e.bio, e.website_url,
+            e.first_name, e.last_name, e.credentials, e.region, e.location, e.bio, e.website_url, e.links,
             e.title, e.organization, e.discipline_id, e.discipline_label,
-            e.discipline_group::text AS discipline_group, e.experience_band, e.verified,
+            e.discipline_group::text AS discipline_group, e.verified,
             e.tags, e.interests, e.participation,
             e.mentor_status::text AS mentor_status, e.mentor_topics, e.audience,
             e.format::text AS format, e.mode::text AS mode, e.availability, e.duration_min,
@@ -391,12 +383,12 @@ export async function getProfile(db: Db, id: string): Promise<ProfileView | null
     location: row.location,
     bio: row.bio,
     websiteUrl: row.website_url,
+    links: row.links,
     title: row.title,
     organization: row.organization,
     disciplineId: row.discipline_id,
     disciplineLabel: row.discipline_label,
     disciplineGroup: row.discipline_group,
-    experienceBand: row.experience_band,
     verified: row.verified,
     tags: row.tags,
     interests: row.interests,

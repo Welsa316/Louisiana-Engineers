@@ -184,6 +184,9 @@ interface StudentRow {
   goals: string;
   interests: string[];
   topics_needed: string[];
+  linkedin_url: string | null;
+  website_url: string | null;
+  links: string[];
 }
 
 /**
@@ -208,9 +211,11 @@ export async function getRequest(db: Db, id: string): Promise<RequestDetail | nu
   let mentee: MenteeDetails | null = null;
   if (row.role === "mentor") {
     const student = await db.maybeOne<StudentRow>(
-      `SELECT program, level::text AS level, institution, goals, interests, topics_needed
-         FROM student_details WHERE profile_id = $1`,
-      [row.mentee_id],
+      `SELECT s.program, s.level::text AS level, s.institution, s.goals, s.interests, s.topics_needed,
+              mentee_linkedin($2) AS linkedin_url, p.website_url, p.links
+         FROM student_details s JOIN profiles p ON p.id = s.profile_id
+        WHERE s.profile_id = $1`,
+      [row.mentee_id, id],
     );
     if (student) {
       mentee = {
@@ -220,6 +225,9 @@ export async function getRequest(db: Db, id: string): Promise<RequestDetail | nu
         goals: student.goals,
         interests: student.interests,
         topicsNeeded: student.topics_needed,
+        linkedinUrl: student.linkedin_url,
+        websiteUrl: student.website_url,
+        links: student.links,
       };
     }
   }

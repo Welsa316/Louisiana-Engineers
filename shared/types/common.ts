@@ -76,10 +76,6 @@ export type NotificationCategory = (typeof notificationCategories)[number];
 export const vocabularyKinds = ["discipline", "topic"] as const;
 export type VocabularyKind = (typeof vocabularyKinds)[number];
 
-/** Directory experience bands, derived from years by the directory view. */
-export const experienceBandIds = ["0-2", "3-9", "10-19", "20+"] as const;
-export type ExperienceBandId = (typeof experienceBandIds)[number];
-
 /* ------------------------------------------------------------ API shapes */
 
 /** Every list endpoint answers `{ items, total }`. */

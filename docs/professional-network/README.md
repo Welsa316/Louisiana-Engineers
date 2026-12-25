@@ -20,7 +20,7 @@ Read them in order the first time. Each file is self-contained and links to the 
 
 The controlled vocabularies and entity shapes these documents use were first defined in the prototype's data modules and now live in the build:
 
-- `shared/taxonomy.ts`: disciplines, mentorship topics (as `{ id, label }` with slug ids), audiences, experience bands, contact methods, participation options. The `disciplines` and `mentorship_topics` tables are seeded from it, and administrators add to them from the admin screen
+- `shared/taxonomy.ts`: disciplines, mentorship topics (as `{ id, label }` with slug ids), audiences, contact methods, participation options. The `disciplines` and `mentorship_topics` tables are seeded from it, and administrators add to them from the admin screen
 - `shared/types/common.ts`: visibility levels, mentorship status, approval state, request statuses and the other enumerations, matching the database's enumerated types
 - `server/seed/`: the fictional people, organizations, requests and reports used as examples and as the development seed
 

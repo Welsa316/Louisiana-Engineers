@@ -9,7 +9,6 @@
 import type { AudienceId, ContactMethodId, DisciplineGroup, ParticipationId } from "../taxonomy";
 import type {
   ApprovalState,
-  ExperienceBandId,
   MeetingMode,
   MentoringFormat,
   MentorStatus,
@@ -43,7 +42,6 @@ export interface ProfessionalDetails {
   title: string;
   organization: string;
   disciplineId: string;
-  yearsExperience: number;
   participation: ParticipationId[];
   interests: string[];
   verified: boolean;
@@ -148,7 +146,6 @@ export interface ProfileEntry {
   disciplineId: string | null;
   disciplineLabel: string | null;
   disciplineGroup: DisciplineGroup | null;
-  experienceBand: ExperienceBandId | null;
   participation: ParticipationId[];
   interests: string[];
   verified: boolean;

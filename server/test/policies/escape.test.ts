@@ -122,8 +122,11 @@ describe("profile columns and rights", () => {
 });
 
 describe("Phase 1B audit", () => {
-  it("exact_years_of_experience_are_not_readable_by_requests", async () => {
-    const owner = await makePerson(db.pool, { yearsExperience: 14 });
+  it("years_of_experience_given_before_0031_reach_nobody_else", async () => {
+    const owner = await makePerson(db.pool);
+    await asSystem(db.pool, (client) =>
+      client.query("UPDATE professional_details SET years_experience = 14 WHERE profile_id = $1", [owner]),
+    );
     for (const viewer of [null, await makePerson(db.pool), owner]) {
       await expect(asUser(db.pool, viewer, (client) => client.query("SELECT years_experience FROM professional_details"))).rejects.toThrow(
         /permission denied/,
@@ -132,10 +135,8 @@ describe("Phase 1B audit", () => {
         /does not exist|permission denied/,
       );
     }
-    // Everyone gets the band; the owner alone gets the number.
-    expect(await scalarAs<string>(db.pool, null, "SELECT experience_band AS value FROM directory_entries WHERE id = $1", [owner])).toBe(
-      "10-19",
-    );
+    // The range they used to appear as is gone; the owner alone can read the number.
+    expect(await scalarAs(db.pool, null, "SELECT experience_band AS value FROM directory_entries WHERE id = $1", [owner])).toBeNull();
     expect(await scalarAs<number>(db.pool, owner, "SELECT years_experience AS value FROM my_profile_private()")).toBe(14);
   });
 

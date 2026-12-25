@@ -8,9 +8,8 @@
 
 import type { Dispatch, SetStateAction } from "react";
 import { Bookmark, BookmarkCheck, MapPin, Search, X } from "lucide-react";
-import { disciplineById, disciplineGroups, disciplines, experienceBands } from "@shared/taxonomy";
+import { disciplineById, disciplineGroups, disciplines } from "@shared/taxonomy";
 import { topicLabel, useTopics, withChosen } from "../lib/vocabulary";
-import type { ExperienceBandId } from "@shared/types/common";
 import { CheckRow, Chip, Monogram, Status, UiLink } from "./ui";
 
 /* ---------- Filter model ---------- */
@@ -22,17 +21,15 @@ export interface Filters {
   disciplines: string[];
   /** Mentorship topic ids. */
   topics: string[];
-  experience: ExperienceBandId[];
   mentorship: MentorFilter;
   networking: boolean;
-  sort: "relevance" | "name" | "experience" | "recent";
+  sort: "relevance" | "name" | "recent";
 }
 
 export const EMPTY_FILTERS: Filters = {
   q: "",
   disciplines: [],
   topics: [],
-  experience: [],
   mentorship: "any",
   networking: false,
   sort: "relevance",
@@ -43,7 +40,6 @@ export function activeFilterCount(filters: Filters): number {
   return (
     filters.disciplines.length +
     filters.topics.length +
-    filters.experience.length +
     (filters.mentorship !== "any" ? 1 : 0) +
     (filters.networking ? 1 : 0)
   );
@@ -54,7 +50,7 @@ export function clearedFilters(filters: Filters): Filters {
   return { ...EMPTY_FILTERS, q: filters.q, sort: filters.sort };
 }
 
-type ListKey = "disciplines" | "topics" | "experience";
+type ListKey = "disciplines" | "topics";
 
 /** Adds `value` to the list filter `key`, or removes it when present. */
 export function toggleFilter<K extends ListKey>(filters: Filters, key: K, value: Filters[K][number]): Filters {
@@ -121,17 +117,6 @@ export function FilterPanel({ dir, showMentorship = true }: { dir: DirectoryCont
         ))}
       </div>
 
-      <div className="pn-filter-group">
-        <h3>Experience</h3>
-        <div className="pn-filter-list">
-          {experienceBands.map((b) => (
-            <CheckRow key={b.id} pressed={filters.experience.includes(b.id)} onClick={() => toggle("experience", b.id)}>
-              {b.label}
-            </CheckRow>
-          ))}
-        </div>
-      </div>
-
       {showMentorship && (
         <div className="pn-filter-group">
           <h3>Can help with</h3>
@@ -169,11 +154,6 @@ export function ActiveFilters({ dir }: { dir: DirectoryControls }) {
       {filters.disciplines.map((id) => (
         <Chip key={id} pressed removable onClick={() => toggle("disciplines", id)}>
           {disciplineById(id)?.label ?? id}
-        </Chip>
-      ))}
-      {filters.experience.map((id) => (
-        <Chip key={id} pressed removable onClick={() => toggle("experience", id)}>
-          {experienceBands.find((b) => b.id === id)?.label ?? id}
         </Chip>
       ))}
       {filters.topics.map((id) => (

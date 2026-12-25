@@ -6,7 +6,7 @@
  * and turns that back into the URL and into the `/api/directory` query.
  *
  * Page URL, all optional:
- *   q, discipline (repeated), topic (repeated), experience (repeated),
+ *   q, discipline (repeated), topic (repeated),
  *   mentoring = any | available | all, networking = 1, verified = 1,
  *   location, region, sort (omitted for relevance), page (omitted for 1)
  *
@@ -14,7 +14,6 @@
  * URL then names `mentoring` only when it differs from the preset.
  */
 
-import { experienceBandIds, type ExperienceBandId } from "@shared/types/common";
 import { directorySorts, type DirectorySort, type MentoringFilter } from "@shared/types/directory";
 import { EMPTY_FILTERS, type Filters, type MentorFilter } from "../../ui/directory";
 
@@ -51,10 +50,6 @@ function slugs(params: URLSearchParams, key: string): string[] {
   return [...new Set(params.getAll(key).filter((value) => SLUG.test(value)))].slice(0, 20);
 }
 
-function isBand(value: string): value is ExperienceBandId {
-  return (experienceBandIds as readonly string[]).includes(value);
-}
-
 function isSort(value: string | null): value is DirectorySort {
   return value !== null && (directorySorts as readonly string[]).includes(value);
 }
@@ -69,7 +64,6 @@ export function readDirectoryState(params: URLSearchParams, defaults: DirectoryD
       q: (params.get("q") ?? "").slice(0, 200),
       disciplines: slugs(params, "discipline"),
       topics: slugs(params, "topic"),
-      experience: [...new Set(params.getAll("experience").filter(isBand))],
       mentorship: (mentoring && fromUrlMentoring[mentoring]) || defaults.mentorship,
       networking: params.get("networking") === "1",
       sort: isSort(sort) ? sort : "relevance",
@@ -89,7 +83,6 @@ export function writeDirectoryState(state: DirectoryState, defaults: DirectoryDe
   if (q) out.set("q", q);
   for (const id of filters.disciplines) out.append("discipline", id);
   for (const id of filters.topics) out.append("topic", id);
-  for (const id of filters.experience) out.append("experience", id);
   if (filters.mentorship !== defaults.mentorship) out.set("mentoring", toApiMentoring[filters.mentorship]);
   if (filters.networking) out.set("networking", "1");
   if (state.verified) out.set("verified", "1");
@@ -109,7 +102,6 @@ export function directoryApiQuery(state: DirectoryState): string {
   if (q) out.set("q", q);
   for (const id of filters.disciplines) out.append("discipline", id);
   for (const id of filters.topics) out.append("topic", id);
-  for (const id of filters.experience) out.append("experience", id);
   if (filters.mentorship !== "any") out.set("mentoring", toApiMentoring[filters.mentorship]);
   if (filters.networking) out.append("participation", "networking");
   if (state.verified) out.set("verified", "1");
@@ -128,7 +120,6 @@ export function activeCount(state: DirectoryState): number {
   return (
     filters.disciplines.length +
     filters.topics.length +
-    filters.experience.length +
     (filters.mentorship !== "any" ? 1 : 0) +
     (filters.networking ? 1 : 0) +
     (state.verified ? 1 : 0) +

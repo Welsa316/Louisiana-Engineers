@@ -47,7 +47,6 @@ export interface SeedProfessionalDetails {
   title: string;
   organization: string;
   disciplineId: string;
-  yearsExperience: number;
   /** Labels; an approved professional's become approved tags, a pending one's proposed. */
   expertise: string[];
   interests: string[];
@@ -55,12 +54,16 @@ export interface SeedProfessionalDetails {
   participation: string[];
   contactMethods: string[];
   hasLinkedIn: boolean;
+  /** Other public links; most people have none. */
+  links?: string[];
   hasBookingLink: boolean;
   verified: boolean;
   mentorship?: SeedMentorship;
 }
 
 export interface SeedStudentDetails {
+  /** Shown to the mentors they ask; most people have none. */
+  hasLinkedIn?: boolean;
   key: string;
   program: string;
   level: string;
@@ -78,7 +81,6 @@ export const SEED_PROFESSIONAL_DETAILS: SeedProfessionalDetails[] = [
     title: "Senior Coastal Engineer",
     organization: "Crescent Coastal Engineering",
     disciplineId: "coastal",
-    yearsExperience: 14,
     expertise: ["Coastal restoration", "Hydraulic modeling", "Levee design", "Permitting", "Team leadership"],
     interests: ["Sediment diversion", "Living shorelines", "Mentoring women in engineering"],
     education: [
@@ -88,6 +90,7 @@ export const SEED_PROFESSIONAL_DETAILS: SeedProfessionalDetails[] = [
     participation: ["directory", "networking", "mentoring", "speaking"],
     contactMethods: ["mest", "booking", "linkedin"],
     hasLinkedIn: true,
+    links: ["https://github.com/example-layla-haddad"],
     hasBookingLink: true,
     verified: true,
     mentorship: {
@@ -106,7 +109,6 @@ export const SEED_PROFESSIONAL_DETAILS: SeedProfessionalDetails[] = [
     title: "Principal Data Scientist",
     organization: "Riverbend Analytics",
     disciplineId: "data",
-    yearsExperience: 11,
     expertise: ["Machine learning", "Forecasting", "Applied statistics", "Python", "MLOps"],
     interests: ["Teaching", "Open data", "Arabic calligraphy"],
     education: [
@@ -134,7 +136,6 @@ export const SEED_PROFESSIONAL_DETAILS: SeedProfessionalDetails[] = [
     title: "Staff Software Engineer",
     organization: "Pelican Health Technologies",
     disciplineId: "software",
-    yearsExperience: 9,
     expertise: ["TypeScript", "Distributed systems", "Healthcare interoperability", "System design", "Hiring"],
     interests: ["Career changers", "Developer tooling", "Cycling"],
     education: [
@@ -161,7 +162,6 @@ export const SEED_PROFESSIONAL_DETAILS: SeedProfessionalDetails[] = [
     title: "Epidemiologist",
     organization: "Gulf South Public Health Institute",
     disciplineId: "public-health",
-    yearsExperience: 8,
     // The prototype said "R"; tags are 2 to 40 characters.
     expertise: ["Epidemiology", "Biostatistics", "R programming", "Survey design", "Grant writing"],
     interests: ["Health equity", "Science communication"],
@@ -191,7 +191,6 @@ export const SEED_PROFESSIONAL_DETAILS: SeedProfessionalDetails[] = [
     title: "Structural Engineer",
     organization: "Boudreaux & Associates",
     disciplineId: "civil",
-    yearsExperience: 22,
     expertise: ["Structural analysis", "Wind and flood loads", "Historic structures", "Small business", "Forensic engineering"],
     interests: ["Historic preservation", "Small firm ownership"],
     education: [
@@ -218,7 +217,6 @@ export const SEED_PROFESSIONAL_DETAILS: SeedProfessionalDetails[] = [
     title: "Process Engineer",
     organization: "Bayou Chemical Partners",
     disciplineId: "chemical",
-    yearsExperience: 5,
     expertise: ["Process safety", "Distillation", "Six Sigma", "Aspen HYSYS"],
     interests: ["Process safety culture", "Women in manufacturing"],
     education: [
@@ -245,7 +243,6 @@ export const SEED_PROFESSIONAL_DETAILS: SeedProfessionalDetails[] = [
     title: "Reliability Engineer",
     organization: "Pontchartrain Energy",
     disciplineId: "petroleum",
-    yearsExperience: 16,
     expertise: ["Rotating equipment", "Root cause analysis", "Asset integrity", "Offshore operations"],
     interests: ["Energy transition", "Fishing"],
     education: [
@@ -262,7 +259,6 @@ export const SEED_PROFESSIONAL_DETAILS: SeedProfessionalDetails[] = [
     title: "Biomedical Engineer",
     organization: "Delta Medical Devices",
     disciplineId: "biomedical",
-    yearsExperience: 6,
     expertise: ["Medical device design", "FDA 510(k)", "Biocompatibility testing", "SolidWorks"],
     interests: ["Regulatory affairs", "Accessibility in devices"],
     education: [
@@ -290,7 +286,6 @@ export const SEED_PROFESSIONAL_DETAILS: SeedProfessionalDetails[] = [
     title: "Security Engineer",
     organization: "Port of the River Authority",
     disciplineId: "security",
-    yearsExperience: 12,
     expertise: ["Incident response", "ICS/OT security", "NIST frameworks", "Threat modeling"],
     interests: ["Critical infrastructure", "Capture-the-flag competitions"],
     education: [
@@ -317,7 +312,6 @@ export const SEED_PROFESSIONAL_DETAILS: SeedProfessionalDetails[] = [
     title: "Research Chemist",
     organization: "A New Orleans research university",
     disciplineId: "chemistry",
-    yearsExperience: 7,
     expertise: ["Polymer chemistry", "Materials characterization", "Grant writing", "Lab management"],
     interests: ["Sustainable materials", "Science outreach"],
     education: [
@@ -345,7 +339,6 @@ export const SEED_PROFESSIONAL_DETAILS: SeedProfessionalDetails[] = [
     title: "Electrical Engineer II",
     organization: "Gulf States Utility Cooperative",
     disciplineId: "electrical",
-    yearsExperience: 4,
     expertise: ["Power distribution", "Protection coordination", "Storm hardening", "ETAP"],
     interests: ["Grid resilience", "Soccer"],
     education: [
@@ -362,7 +355,6 @@ export const SEED_PROFESSIONAL_DETAILS: SeedProfessionalDetails[] = [
     title: "Senior Product Designer",
     organization: "Magnolia Software",
     disciplineId: "product",
-    yearsExperience: 10,
     expertise: ["Product design", "Design systems", "User research", "Prototyping", "Startups"],
     interests: ["Design education", "Typography"],
     education: [
@@ -389,7 +381,6 @@ export const SEED_PROFESSIONAL_DETAILS: SeedProfessionalDetails[] = [
     title: "Mechanical Design Engineer",
     organization: "Bayou Robotics",
     disciplineId: "mechanical",
-    yearsExperience: 3,
     expertise: ["CAD", "Mechanism design", "Rapid prototyping", "GD&T"],
     interests: ["Robotics", "3D printing"],
     education: [
@@ -416,7 +407,6 @@ export const SEED_PROFESSIONAL_DETAILS: SeedProfessionalDetails[] = [
     title: "Associate Professor of Physics",
     organization: "A New Orleans university",
     disciplineId: "physics",
-    yearsExperience: 18,
     expertise: ["Computational physics", "Numerical methods", "Academic careers", "Scientific computing"],
     interests: ["Quantum simulation", "Astronomy outreach"],
     education: [
@@ -444,7 +434,6 @@ export const SEED_PROFESSIONAL_DETAILS: SeedProfessionalDetails[] = [
     title: "Environmental Scientist",
     organization: "Lower Delta Conservancy",
     disciplineId: "biology",
-    yearsExperience: 9,
     expertise: ["Wetland ecology", "Field research", "GIS", "Nonprofit program management"],
     interests: ["Coastal birds", "Citizen science"],
     education: [
@@ -472,7 +461,6 @@ export const SEED_PROFESSIONAL_DETAILS: SeedProfessionalDetails[] = [
     title: "Backend Engineer",
     organization: "Freelance",
     disciplineId: "software",
-    yearsExperience: 7,
     expertise: ["Go", "PostgreSQL", "APIs", "Freelancing"],
     interests: ["Open source", "Small business tech"],
     education: [
@@ -499,7 +487,6 @@ export const SEED_PROFESSIONAL_DETAILS: SeedProfessionalDetails[] = [
     title: "Transportation Engineer",
     organization: "Regional Planning Commission (fictional)",
     disciplineId: "civil",
-    yearsExperience: 13,
     expertise: ["Transportation planning", "Traffic engineering", "Public sector", "Complete streets"],
     interests: ["Transit", "Urbanism"],
     education: [
@@ -527,7 +514,6 @@ export const SEED_PROFESSIONAL_DETAILS: SeedProfessionalDetails[] = [
     title: "IT Consultant",
     organization: "Self-employed",
     disciplineId: "software",
-    yearsExperience: 2,
     expertise: ["Consulting", "Websites", "Marketing"],
     interests: [],
     education: [],
@@ -561,6 +547,7 @@ export const SEED_STUDENT_DETAILS: SeedStudentDetails[] = [
   },
   {
     key: "hamza-ali",
+    hasLinkedIn: true,
     program: "MS Computer Science, first year",
     level: "grad",
     institution: "A New Orleans university",
@@ -677,9 +664,10 @@ async function seedProfessional(db: Db, details: SeedProfessionalDetails, index:
   const approved = core.approval === "approved";
   const methods = inOrder(details.contactMethods, METHOD_ORDER);
 
-  await db.query("UPDATE profiles SET linkedin_url = $2 WHERE id = $1", [
+  await db.query("UPDATE profiles SET linkedin_url = $2, links = $3 WHERE id = $1", [
     id,
     details.hasLinkedIn ? seedLinkedinUrl(details.key) : null,
+    details.links ?? [],
   ]);
 
   // Verified a few days after joining; verified_at is part of the upsert, so
@@ -687,14 +675,13 @@ async function seedProfessional(db: Db, details: SeedProfessionalDetails, index:
   const verifiedAt = details.verified ? new Date(joinedAt(core).getTime() + 3 * DAY_MS) : null;
   await db.query(
     `INSERT INTO professional_details
-       (profile_id, title, organization, discipline_id, years_experience, participation, interests,
+       (profile_id, title, organization, discipline_id, participation, interests,
         verified, verified_method, verified_at)
-     VALUES ($1, $2, $3, $4, $5, $6::participation[], $7, $8, $9, $10)
+     VALUES ($1, $2, $3, $4, $5::participation[], $6, $7, $8, $9)
      ON CONFLICT (profile_id) DO UPDATE
        SET title = EXCLUDED.title,
            organization = EXCLUDED.organization,
            discipline_id = EXCLUDED.discipline_id,
-           years_experience = EXCLUDED.years_experience,
            participation = EXCLUDED.participation,
            interests = EXCLUDED.interests,
            verified = EXCLUDED.verified,
@@ -705,7 +692,6 @@ async function seedProfessional(db: Db, details: SeedProfessionalDetails, index:
       details.title,
       details.organization,
       details.disciplineId,
-      details.yearsExperience,
       inOrder(details.participation, PARTICIPATION_ORDER),
       details.interests,
       details.verified,
@@ -796,6 +782,10 @@ async function seedProfessional(db: Db, details: SeedProfessionalDetails, index:
 }
 
 async function seedStudent(db: Db, details: SeedStudentDetails): Promise<void> {
+  await db.query("UPDATE profiles SET linkedin_url = $2 WHERE id = $1", [
+    seedUserId(details.key),
+    details.hasLinkedIn ? seedLinkedinUrl(details.key) : null,
+  ]);
   await db.query(
     `INSERT INTO student_details (profile_id, program, level, institution, goals, interests, topics_needed)
      VALUES ($1, $2, $3, $4, $5, $6, $7)

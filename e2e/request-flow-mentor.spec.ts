@@ -101,6 +101,11 @@ test.describe("mentor screens (read-only)", () => {
     await expect(drawer).toBeVisible();
     await expect(drawer).toContainText("Leadership and management");
     await expect(drawer).toContainText("I am leading a student project team");
+    // Who is asking: the student's LinkedIn, for the mentor they asked.
+    await expect(drawer.getByRole("link", { name: "linkedin.com/in/example-hamza-ali" })).toHaveAttribute(
+      "href",
+      "https://www.linkedin.com/in/example-hamza-ali",
+    );
     await expect(drawer.getByRole("button", { name: "Accept" })).toBeEnabled();
     await expect(drawer.getByRole("button", { name: "Decline" })).toBeEnabled();
     await expectNoHorizontalOverflow(page);

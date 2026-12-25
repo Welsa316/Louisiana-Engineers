@@ -33,7 +33,6 @@ export interface PersonOptions {
   title?: string;
   organization?: string;
   disciplineId?: string;
-  yearsExperience?: number;
 }
 
 export const FIXTURE_BIO =
@@ -73,14 +72,13 @@ export async function makePerson(pool: Pool, options: PersonOptions = {}): Promi
     );
     if (kind === "professional" && options.participation !== false) {
       await client.query(
-        `INSERT INTO professional_details (profile_id, title, organization, discipline_id, years_experience, participation)
-         VALUES ($1, $2, $3, $4, $5, $6::participation[])`,
+        `INSERT INTO professional_details (profile_id, title, organization, discipline_id, participation)
+         VALUES ($1, $2, $3, $4, $5::participation[])`,
         [
           id,
           options.title ?? "Engineer",
           options.organization ?? "Bayou Works",
           options.disciplineId ?? "civil",
-          options.yearsExperience ?? 5,
           options.participation ?? ["directory"],
         ],
       );
@@ -143,7 +141,6 @@ export function professionalPayload(overrides: Record<string, unknown> = {}): Re
     title: "Water Resources Engineer",
     organization: "Delta Drainage Partners",
     disciplineId: "coastal",
-    yearsExperience: 12,
     expertise: ["Hydraulic modeling", "Levee design"],
     interests: ["Living shorelines"],
     education: [{ degree: "BS", field: "Civil Engineering", school: "A Louisiana university", year: 2012 }],

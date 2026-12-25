@@ -9,7 +9,6 @@
 
 import type {
   DeclineReason,
-  ExperienceBandId,
   ReportReason,
   VerifiedMethod,
 } from "./types/common";
@@ -76,22 +75,6 @@ export const audiences = [
 ] as const;
 
 export type AudienceId = (typeof audiences)[number]["id"];
-
-/**
- * Directory experience bands. The directory view derives the band from
- * `years_experience` (02 section 4.2), so the exact number stays private.
- */
-export const experienceBands: { id: ExperienceBandId; label: string; min: number; max: number }[] = [
-  { id: "0-2", label: "0 to 2 years", min: 0, max: 2 },
-  { id: "3-9", label: "3 to 9 years", min: 3, max: 9 },
-  { id: "10-19", label: "10 to 19 years", min: 10, max: 19 },
-  { id: "20+", label: "20 years or more", min: 20, max: Number.POSITIVE_INFINITY },
-];
-
-export function experienceBandFor(years: number): ExperienceBandId {
-  const band = experienceBands.find((b) => years >= b.min && years <= b.max);
-  return band ? band.id : "0-2";
-}
 
 export const contactMethods = [
   { id: "mest", label: "Requests through MEST", note: "Members send a request through MEST; you decide whether to reply. Nothing personal is shown." },

@@ -122,11 +122,23 @@ export const httpsUrlSchema = z
   .max(fieldLimits.url.max)
   .refine((s) => parseUrl(s)?.protocol === "https:", "Use a full link starting with https://");
 
-/** A LinkedIn link: `https` on `linkedin.com` or `www.linkedin.com`. */
-export const linkedinUrlSchema = httpsUrlSchema.refine((s) => {
-  const host = parseUrl(s)?.hostname;
-  return host === "linkedin.com" || host === "www.linkedin.com";
-}, "Use your linkedin.com profile link");
+/**
+ * A LinkedIn link: `https` on `linkedin.com` or `www.linkedin.com`. People
+ * copy it without the scheme (`linkedin.com/in/...`), so that is filled in.
+ */
+export const linkedinUrlSchema = z
+  .string()
+  .trim()
+  .transform((s) => (/^(www\.)?linkedin\.com\//i.test(s) ? `https://${s}` : s))
+  .pipe(
+    httpsUrlSchema.refine((s) => {
+      const host = parseUrl(s)?.hostname;
+      return host === "linkedin.com" || host === "www.linkedin.com";
+    }, "Use your linkedin.com profile link"),
+  );
+
+/** Other links on a profile: GitHub, a portfolio and so on. */
+export const linksSchema = uniqueList(httpsUrlSchema, limits.links, (v) => v.toLowerCase());
 
 export const emailSchema = z.string().trim().max(fieldLimits.email.max).email("Use a valid email address");
 
@@ -189,12 +201,6 @@ export const organizationSchema = chars(limits.organization);
 export const programSchema = chars(limits.program);
 export const studentGoalsSchema = chars(limits.goals);
 export const availabilityTextSchema = chars(limits.availabilityText);
-
-export const yearsExperienceSchema = z
-  .number()
-  .int()
-  .min(limits.yearsExperience.min)
-  .max(limits.yearsExperience.max);
 
 export const maxActiveSchema = z.number().int().min(limits.maxActive.min).max(limits.maxActive.max);
 

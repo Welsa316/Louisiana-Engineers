@@ -58,7 +58,6 @@ test("onboarding prefills mentees at once from the network default and offers to
   await page.getByLabel(/^Discipline/).selectOption("civil");
   await page.getByLabel(/^Job title/).fill("Senior Drainage Engineer");
   await page.getByLabel(/^Company or institution/).fill("Self-employed");
-  await page.getByLabel(/^Years of experience/).fill("12");
   const expertise = page.getByLabel(/^Areas of expertise/);
   for (const tag of ["Drainage", "Permitting"]) {
     await expertise.fill(tag);

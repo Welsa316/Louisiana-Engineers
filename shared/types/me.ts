@@ -49,6 +49,7 @@ export interface OwnProfile {
   /** The owner's own link, read through `my_profile_private()`. */
   linkedinUrl: string | null;
   websiteUrl: string | null;
+  links: string[];
   missionAcceptedAt: string | null;
   /** An administrator hid the profile; only an administrator can restore it. */
   adminHidden: boolean;

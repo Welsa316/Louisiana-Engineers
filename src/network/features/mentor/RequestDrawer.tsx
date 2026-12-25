@@ -29,6 +29,7 @@ import type { OwnProfile, OwnSettings } from "@shared/types/me";
 import type { MyMentorship, RequestDetail } from "@shared/types/requests";
 import { useTopicLabels } from "../../lib/vocabulary";
 import { isApiError } from "../../lib/api";
+import { ProfileLinks } from "../../ui/profile-links";
 import { Drawer, Field, Monogram, Notice, Option, Select, Sheet, Textarea, Toast, fmtDate } from "../../ui/ui";
 import {
   counterpartyFirstName,
@@ -544,6 +545,11 @@ function View({ r, capped, maxActive }: { r: RequestDetail; capped: boolean; max
       {m && (
         <Section title={`About ${first}`}>
           <p className="t-small whitespace-pre-line">{m.goals}</p>
+          {(m.linkedinUrl || m.websiteUrl || m.links.length > 0) && (
+            <div className="mt-3">
+              <ProfileLinks linkedin={m.linkedinUrl} website={m.websiteUrl} links={m.links} />
+            </div>
+          )}
           {m.topicsNeeded.length > 0 && (
             <p className="t-small text-fg-2 mt-3">
               <span className="text-fg">Looking for help with:</span> {topicLabels(m.topicsNeeded).join(", ")}

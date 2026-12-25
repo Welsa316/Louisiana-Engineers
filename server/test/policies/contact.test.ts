@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { asSystem, createTestDb, truncateAll, type TestDb } from "../harness";
-import { makePerson, newAccount, onboard, professionalPayload, rowsAs, runAs } from "./fixtures";
+import { makePerson, newAccount, onboard, professionalPayload, rowsAs, runAs, studentPayload } from "./fixtures";
 
 /**
  * contact_preferences and release_contact (02 sections 4.3, 4.5 and 5.4):
@@ -143,6 +143,17 @@ describe("release_contact", () => {
     // Nothing shared, nothing released.
     const quiet = await professionalWith({ methods: ["mest", "email"], share: [] });
     expect(await release(member, quiet)).toEqual([]);
+  });
+
+  it("release_contact_waits_until_the_viewer_has_finished_signing_up", async () => {
+    const pro = await professionalWith({ methods: ["mest", "email", "phone"], share: ["email", "phone"], phone: "+15045550100" });
+    // Signed in with a confirmed email, but no profile yet.
+    const viewer = await newAccount(db.pool);
+    expect(await release(viewer, pro)).toEqual([]);
+    expect(await contactViews(pro)).toEqual([]);
+
+    await onboard(db.pool, viewer, studentPayload());
+    expect((await release(viewer, pro)).map((r) => r.method)).toEqual(["email", "phone"]);
   });
 
   it("release_contact_phone_never_without_opt_in", async () => {

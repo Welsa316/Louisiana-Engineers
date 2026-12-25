@@ -70,6 +70,10 @@ export interface MenteeDetails {
   goals: string;
   interests: string[];
   topicsNeeded: string[];
+  /** What they added at sign-up, so the mentor can see who is asking. */
+  linkedinUrl: string | null;
+  websiteUrl: string | null;
+  links: string[];
 }
 
 export interface RequestRelationship {

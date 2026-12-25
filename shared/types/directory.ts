@@ -9,7 +9,6 @@
 import type { AudienceId, DisciplineGroup, ParticipationId } from "../taxonomy";
 import type {
   ApprovalState,
-  ExperienceBandId,
   MeetingMode,
   MentoringFormat,
   MentorStatus,
@@ -29,9 +28,9 @@ export type MentoringFilter = (typeof mentoringFilters)[number];
 /**
  * `relevance`: the search rank when `q` is set, otherwise mentors with a
  * free slot first, then the most recently active. `name`: last name.
- * `experience`: most years first. `recent`: most recently active first.
+ * `recent`: most recently active first.
  */
-export const directorySorts = ["relevance", "name", "experience", "recent"] as const;
+export const directorySorts = ["relevance", "name", "recent"] as const;
 export type DirectorySort = (typeof directorySorts)[number];
 
 /**
@@ -47,7 +46,6 @@ export interface DirectoryQuery {
   tag?: string[];
   /** Mentorship topic ids; only mentors who offer one of them. */
   topic?: string[];
-  experience?: ExperienceBandId[];
   /** Case-insensitive substring of the city. */
   location?: string;
   verified?: boolean;
@@ -73,7 +71,6 @@ export interface DirectoryEntry {
   disciplineGroup: DisciplineGroup | null;
   location: string | null;
   /** The band only; the exact number of years stays private. */
-  experienceBand: ExperienceBandId | null;
   verified: boolean;
   /** Approved expertise tag labels. */
   tags: string[];
@@ -139,12 +136,13 @@ export interface ProfileView {
   location: string | null;
   bio: string | null;
   websiteUrl: string | null;
+  /** Other links they added, shown with the website. */
+  links: string[];
   title: string | null;
   organization: string | null;
   disciplineId: string | null;
   disciplineLabel: string | null;
   disciplineGroup: DisciplineGroup | null;
-  experienceBand: ExperienceBandId | null;
   verified: boolean;
   tags: string[];
   interests: string[];

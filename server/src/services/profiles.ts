@@ -80,6 +80,7 @@ interface ProfileRow {
   location: string | null;
   bio: string | null;
   website_url: string | null;
+  links: string[];
   mission_accepted_at: Date | null;
   admin_hidden: boolean;
   last_active_at: Date | null;
@@ -88,7 +89,7 @@ interface ProfileRow {
 async function ownProfileRow(db: Db): Promise<ProfileRow> {
   const row = await db.maybeOne<ProfileRow>(
     `SELECT p.id, p.kind, p.approval_state, p.visibility, p.first_name, p.last_name, p.credentials,
-            p.region, p.location, p.bio, p.website_url, p.mission_accepted_at,
+            p.region, p.location, p.bio, p.website_url, p.links, p.mission_accepted_at,
             p.admin_hidden_at IS NOT NULL AS admin_hidden, p.last_active_at
        FROM profiles p WHERE p.id = app_uid()`,
   );
@@ -209,12 +210,11 @@ export async function getOwnProfile(db: Db): Promise<OwnProfile> {
     title: string;
     organization: string;
     discipline_id: string;
-    years_experience: number;
     participation: ParticipationId[];
     interests: string[];
     verified: boolean;
   }>(
-    `SELECT d.title, d.organization, d.discipline_id, (SELECT m.years_experience FROM my_profile_private() m) AS years_experience,
+    `SELECT d.title, d.organization, d.discipline_id,
             d.participation::text[] AS participation, d.interests, d.verified
        FROM professional_details d WHERE d.profile_id = $1`,
     [profile.id],
@@ -265,6 +265,7 @@ export async function getOwnProfile(db: Db): Promise<OwnProfile> {
     bio: profile.bio,
     linkedinUrl: await ownLinkedin(db),
     websiteUrl: profile.website_url,
+    links: profile.links,
     missionAcceptedAt: iso(profile.mission_accepted_at),
     adminHidden: profile.admin_hidden,
     lastActiveAt: iso(profile.last_active_at),
@@ -272,7 +273,6 @@ export async function getOwnProfile(db: Db): Promise<OwnProfile> {
       title: professional.title,
       organization: professional.organization,
       disciplineId: professional.discipline_id,
-      yearsExperience: professional.years_experience,
       participation: professional.participation,
       interests: professional.interests,
       verified: professional.verified,
@@ -293,8 +293,13 @@ export async function getOwnProfile(db: Db): Promise<OwnProfile> {
 
 /* ------------------------------------------------------------ onboarding */
 
-/** `POST /api/me/onboarding`: the validated payload goes to `complete_onboarding` as is. */
+/**
+ * `POST /api/me/onboarding`: the validated payload goes to `complete_onboarding`
+ * as is. The links are written first, in the same transaction, so the snapshot
+ * that function takes for the administrators includes them.
+ */
 export async function completeOnboarding(db: Db, payload: Onboarding): Promise<OwnProfile> {
+  await db.query("UPDATE profiles SET links = $1 WHERE id = app_uid()", [payload.links]);
   await db.query("SELECT complete_onboarding($1::jsonb)", [JSON.stringify(payload)]);
   return getOwnProfile(db);
 }
@@ -316,7 +321,6 @@ const PROFESSIONAL_KEYS = [
   "title",
   "organization",
   "disciplineId",
-  "yearsExperience",
   "expertise",
   "education",
   "participation",
@@ -365,6 +369,7 @@ export async function patchProfile(db: Db, patch: ProfilePatch): Promise<OwnProf
     bio: col(patch.bio),
     linkedin_url: col(patch.linkedinUrl),
     website_url: col(patch.websiteUrl),
+    links: col(patch.links),
   });
   if (updated === 0) throw new AppError(403, "not_member", "profile update refused");
 
@@ -379,7 +384,6 @@ async function patchProfessional(db: Db, profileId: string, patch: ProfilePatch)
     title: col(patch.title),
     organization: col(patch.organization),
     discipline_id: col(patch.disciplineId),
-    years_experience: col(patch.yearsExperience),
     participation: col(patch.participation, "participation[]"),
     interests: col(patch.interests),
   };
@@ -397,15 +401,14 @@ async function patchProfessional(db: Db, profileId: string, patch: ProfilePatch)
     if (
       patch.title === undefined ||
       patch.organization === undefined ||
-      patch.disciplineId === undefined ||
-      patch.yearsExperience === undefined
+      patch.disciplineId === undefined
     ) {
-      throw conflict("professional_details_required", "title, organization, discipline and years of experience come together");
+      throw conflict("professional_details_required", "title, organization and discipline come together");
     }
     await db.query(
-      `INSERT INTO professional_details (profile_id, title, organization, discipline_id, years_experience, participation, interests)
-       VALUES (app_uid(), $1, $2, $3, $4, $5::participation[], $6)`,
-      [patch.title, patch.organization, patch.disciplineId, patch.yearsExperience, patch.participation ?? [], patch.interests ?? []],
+      `INSERT INTO professional_details (profile_id, title, organization, discipline_id, participation, interests)
+       VALUES (app_uid(), $1, $2, $3, $4::participation[], $5)`,
+      [patch.title, patch.organization, patch.disciplineId, patch.participation ?? [], patch.interests ?? []],
     );
   }
 

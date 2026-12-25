@@ -115,8 +115,8 @@ Requirements are numbered for cross-reference from the roadmap. "Must" marks the
 
 | ID | Requirement | Scope |
 | --- | --- | --- |
-| PRO-1 | Every profile has: first and last name, optional credentials (PE, PhD, MD), region (default Greater New Orleans), location (city and state), short bio, optional links (LinkedIn, personal site), created and updated timestamps | Must |
-| PRO-2 | Professional details: title, organization, one discipline from the controlled list, years of experience, expertise tags, interests, education entries, participation options | Must |
+| PRO-1 | Every profile has: first and last name, optional credentials (PE, PhD, MD), region (default Greater New Orleans), location (city and state), short bio, optional links (LinkedIn first, personal site, up to four others), created and updated timestamps | Must |
+| PRO-2 | Professional details: title, organization, one discipline from the controlled list, expertise tags, interests, education entries, participation options | Must |
 | PRO-3 | Student details: program, level (high school, undergraduate, graduate, early career, mid-career), institution, goals, interests, topics needed | Must |
 | PRO-4 | Disciplines come from a controlled vocabulary in three groups (Engineering, Science, Technology), matching `taxonomy.ts`. Members choose, they do not type | Must |
 | PRO-5 | Expertise tags are chosen from a curated list with suggestions; a member may propose a new tag, which is visible on their profile immediately and appears in filters only after an administrator approves it | Must (proposal flow may be Later; see open questions) |
@@ -134,7 +134,7 @@ Requirements are numbered for cross-reference from the roadmap. "Must" marks the
 | ID | Requirement | Scope |
 | --- | --- | --- |
 | DIR-1 | List approved professionals the viewer is allowed to see, newest first by default, with name, credentials, title, organization, discipline, location, verified mark and participation badges | Must |
-| DIR-2 | Filters: discipline group and discipline, expertise tag, location, participation option, mentorship (active only), experience band, verified only | Must |
+| DIR-2 | Filters: discipline group and discipline, expertise tag, location, participation option, mentorship (active only), verified only | Must |
 | DIR-3 | Keyword search across name, title, organization, expertise and bio | Must |
 | DIR-4 | A profile page per professional showing everything the viewer is allowed to see. Contact details never appear here; the page offers "Request mentorship" (if mentoring and accepting) or "Request an introduction" (if open to networking), or neither | Must |
 | DIR-5 | Visitors who are not signed in see only `public` entries and are invited to sign in to see more and to contact anyone | Must |
@@ -142,7 +142,7 @@ Requirements are numbered for cross-reference from the roadmap. "Must" marks the
 | DIR-7 | Students do not appear in the directory. A mentor sees a student's profile only when that student has sent them a request | Must |
 | DIR-8 | Members can save profiles to a private list | Must |
 | DIR-9 | Directory pages have search-engine metadata only for `public` entries; `members` and `hidden` entries are never indexable | Must |
-| DIR-10 | Sorting by last active and by years of experience | Later |
+| DIR-10 | Sorting by last active | Later |
 
 ### 5.4 Mentorship requests (REQ)
 

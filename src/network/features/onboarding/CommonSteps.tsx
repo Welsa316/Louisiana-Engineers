@@ -10,9 +10,9 @@ import { ChevronDown, Lock } from "lucide-react";
 import { limits } from "@shared/limits";
 import { mission } from "../../../content/site";
 import { regionLabel, useRegions, withChosenRegion } from "../../lib/vocabulary";
-import { CharCount, OnbField, OnbFieldset } from "../../ui/onboarding-fields";
+import { CharCount, OnbField, OnbFieldset, TagInput } from "../../ui/onboarding-fields";
 import { Card, Input, Notice, Option, PrivacyMark } from "../../ui/ui";
-import { fieldId, type OnboardingValues } from "./form";
+import { contactForLinkedin, fieldId, type OnboardingValues } from "./form";
 
 export interface StepProps {
   headingRef: RefObject<HTMLHeadingElement | null>;
@@ -129,9 +129,11 @@ export function WhoStep({
 /* ------------------------------------------------------------- step 2 */
 
 export function BasicsStep({ headingRef, err }: StepProps) {
-  const { register, control } = useFormContext<OnboardingValues>();
+  const { register, control, setValue, getValues } = useFormContext<OnboardingValues>();
   const kind = useWatch({ control, name: "kind" });
   const bio = useWatch({ control, name: "bio" });
+  const linkedin = useWatch({ control, name: "linkedinUrl" });
+  const links = useWatch({ control, name: "links" });
   const region = useWatch({ control, name: "region" });
   const activeRegions = useRegions();
   // A choice only once the network serves more than one region.
@@ -147,7 +149,7 @@ export function BasicsStep({ headingRef, err }: StepProps) {
         lead={
           student
             ? `Mentors you send a request to see your name and what you write here. Nobody outside MEST does. ${REQUIRED_NOTE}`
-            : `Your name, a short biography and where you are. The mark beside each field says who will see it. ${REQUIRED_NOTE}`
+            : `Your name, a short biography, where you are and your links. The mark beside each field says who will see it. ${REQUIRED_NOTE}`
         }
       >
         Start with the basics.
@@ -243,29 +245,66 @@ export function BasicsStep({ headingRef, err }: StepProps) {
           )}
         </OnbField>
 
-        {student ? null : (
-          <OnbField
-            id={fieldId("linkedinUrl")}
-            label="LinkedIn link"
-            optional
-            privacy="members"
-            error={err("linkedinUrl")}
-            hint="Never public. Shown only if you choose LinkedIn as a contact method."
-          >
-            {(a11y) => (
-              <Input {...a11y} {...register("linkedinUrl")} inputMode="url" placeholder="https://www.linkedin.com/in/…" />
-            )}
-          </OnbField>
-        )}
+        <OnbField
+          id={fieldId("linkedinUrl")}
+          label="LinkedIn profile"
+          optional
+          privacy="members"
+          className="pn-form-span"
+          error={err("linkedinUrl")}
+          hint={
+            student
+              ? "Recommended. Mentors you send a request to can open it, so they can see who is asking."
+              : "Recommended. Signed-in members see it on your profile; visitors never do. You can turn that off in the Contact step."
+          }
+        >
+          {(a11y) => (
+            <Input
+              {...a11y}
+              {...register("linkedinUrl")}
+              value={linkedin}
+              onChange={(e) => {
+                const next = e.target.value;
+                setValue("contact", contactForLinkedin(getValues("contact"), linkedin, next), { shouldDirty: true });
+                setValue("linkedinUrl", next, { shouldDirty: true });
+              }}
+              inputMode="url"
+              placeholder="https://www.linkedin.com/in/…"
+            />
+          )}
+        </OnbField>
         <OnbField
           id={fieldId("websiteUrl")}
           label="Website or portfolio"
           optional
           privacy={seen}
+          className="pn-form-span"
           error={err("websiteUrl")}
           hint={student ? "Mentors you send a request to can open it." : undefined}
         >
           {(a11y) => <Input {...a11y} {...register("websiteUrl")} inputMode="url" placeholder="https://" />}
+        </OnbField>
+        <OnbField
+          id={fieldId("links")}
+          label="Other links"
+          optional
+          privacy={seen}
+          className="pn-form-span"
+          error={err("links")}
+          hint={`GitHub, Google Scholar, Instagram and so on. Up to ${limits.links.max}; press Enter after each.`}
+        >
+          {(a11y) => (
+            <TagInput
+              id={a11y.id}
+              invalid={a11y["aria-invalid"]}
+              describedBy={a11y["aria-describedby"]}
+              values={links}
+              max={limits.links.max}
+              itemLabel="link"
+              placeholder="https://github.com/…"
+              onChange={(next) => setValue("links", next, { shouldDirty: true })}
+            />
+          )}
         </OnbField>
       </div>
     </>

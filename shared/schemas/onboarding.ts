@@ -20,6 +20,7 @@ import {
   httpsUrlSchema,
   interestsSchema,
   linkedinUrlSchema,
+  linksSchema,
   locationSchema,
   maxActiveSchema,
   meetingModeSchema,
@@ -37,7 +38,6 @@ import {
   studentGoalsSchema,
   titleSchema,
   topicsNeededSchema,
-  yearsExperienceSchema,
 } from "./common";
 import { onboardingVisibilities } from "../types/common";
 
@@ -57,6 +57,7 @@ const basics = {
   region: optionalField(slugSchema),
   linkedinUrl: optionalField(linkedinUrlSchema),
   websiteUrl: optionalField(httpsUrlSchema),
+  links: linksSchema.default([]),
 };
 
 /** Step 4, mentorship card: present exactly when `mentoring` is in participation. */
@@ -105,7 +106,6 @@ const professionalObject = z.object({
   title: titleSchema,
   organization: organizationSchema,
   disciplineId: slugSchema,
-  yearsExperience: yearsExperienceSchema,
   /** Labels; unknown ones become `proposed` tags. */
   expertise: expertiseSchema,
   interests: interestsSchema.default([]),

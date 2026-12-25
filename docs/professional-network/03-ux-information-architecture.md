@@ -186,8 +186,9 @@ Copy under the choice: "Students include high school seniors, undergraduates and
 | Location (city, state) | Required | Public (city level only; no addresses) |
 | Region | Prefilled "Greater New Orleans", changeable | Public |
 | Short bio | Required for professionals (min 120 characters), optional for students | Public for professionals; counterparty for students |
-| LinkedIn URL | Optional | Shown only if LinkedIn is chosen as a contact method |
-| Personal website | Optional | Public |
+| LinkedIn URL | Optional, recommended | Professionals: signed-in members, on by default once a link is added, off in the Contact step. Students: the mentors they send a request to |
+| Personal website | Optional | Public for professionals; counterparty for students |
+| Other links (up to 4) | Optional | Public for professionals; counterparty for students |
 
 ### Step 3a: Professional details
 
@@ -196,7 +197,6 @@ Copy under the choice: "Students include high school seniors, undergraduates and
 | Title | Required | Public |
 | Organization | Required ("Self-employed" allowed) | Public |
 | Discipline (one, from the list) | Required | Public |
-| Years of experience | Required | Public as a band ("13 to 20 years"), exact number private |
 | Expertise tags (up to 12, from the list; propose new) | At least 2 | Public |
 | Interests (up to 10) | Optional | Public |
 | Education (up to 6 entries) | Optional | Public |
@@ -233,10 +233,10 @@ Shows the profile as a visitor would see it and as a member would see it, side b
 
 ### 6.1 Finding a mentor
 
-- Directory filters (desktop: left column; mobile: bottom sheet): Discipline group and discipline, Expertise, Location, Open to (participation), Mentoring now, Experience, Verified only. Topic and Audience filters appear when Mentoring now is on.
+- Directory filters (desktop: left column; mobile: bottom sheet): Discipline group and discipline, Expertise, Location, Open to (participation), Mentoring now, Verified only. Topic and Audience filters appear when Mentoring now is on.
 - Search box with debounced keyword search across name, title, organization, expertise and bio.
 - Result cards: initials avatar, name with credentials, title, organization, discipline, location, verified mark, up to three participation badges, and for mentors a capacity line: "Taking requests" or "Not taking new requests right now".
-- Sort: newest, last active (later), experience (later).
+- Sort: newest, last active (later).
 
 ### 6.2 The profile page
 

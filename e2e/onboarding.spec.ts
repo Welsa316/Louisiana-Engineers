@@ -207,13 +207,17 @@ test.describe("onboarding", () => {
     await bio.fill(
       "I design drainage and flood protection for parishes around the lake, and I lead a small team of civil engineers. I like helping students find their first internship.",
     );
+    // As people copy it, without https://.
+    await page.getByLabel(/^LinkedIn profile/).fill("linkedin.com/in/nadia-karimi");
+    await page.getByLabel(/^Other links/).fill("https://github.com/nadia-karimi");
+    await page.getByLabel(/^Other links/).press("Enter");
     await page.getByRole("button", { name: "Continue" }).click();
 
     await expect(heading(page, "What you do.")).toBeVisible();
     await page.getByLabel(/^Discipline/).selectOption("civil");
     await page.getByLabel(/^Job title/).fill("Senior Drainage Engineer");
     await page.getByLabel(/^Company or institution/).fill("Self-employed");
-    await page.getByLabel(/^Years of experience/).fill("12");
+    await expect(page.getByText("Years of experience")).toHaveCount(0);
     const expertise = page.getByLabel(/^Areas of expertise/);
     // A label nobody has proposed before, so it is this member's own proposed tag.
     const proposed = `Stormwater modeling ${Date.now() % 1_000_000}`;
@@ -247,6 +251,9 @@ test.describe("onboarding", () => {
     await expect(heading(page, "How people reach you.")).toBeVisible();
     // Phone starts off, and nothing is shown to members until it is in use.
     await expect(page.getByRole("checkbox", { name: "Phone or text: I use this" })).not.toBeChecked();
+    await expect(page.getByRole("checkbox", { name: "Email: I use this" })).not.toBeChecked();
+    // The LinkedIn link they already gave is on, and can be turned off here.
+    await expect(page.getByRole("checkbox", { name: "LinkedIn: show to signed-in members" })).toBeChecked();
     const showEmail = page.getByRole("checkbox", { name: "Email: show to signed-in members" });
     await expect(showEmail).toBeDisabled();
     await page.getByRole("checkbox", { name: "Email: I use this" }).check();
@@ -257,6 +264,7 @@ test.describe("onboarding", () => {
     await expect(heading(page, "Almost there.")).toBeVisible();
     await expect(page.getByText("Sign in to see how to reach Nadia.")).toBeAttached();
     await expect(page.getByText("Email: The address you sign in with")).toBeAttached();
+    await expect(page.getByText("LinkedIn: linkedin.com/in/nadia-karimi")).toBeAttached();
     await expectNoHorizontalOverflow(page);
     await page.getByRole("button", { name: "Submit for review" }).click();
 
@@ -267,9 +275,10 @@ test.describe("onboarding", () => {
       kind: string;
       approvalState: string;
       visibility: string;
+      linkedinUrl: string | null;
+      links: string[];
       review: { id: string; decision: string | null } | null;
       professional: {
-        yearsExperience: number;
         participation: string[];
         expertise: { id: string; label: string; status: string }[];
       } | null;
@@ -288,7 +297,9 @@ test.describe("onboarding", () => {
     expect(profile.approvalState).toBe("pending");
     expect(profile.visibility).toBe("public");
     expect(profile.review?.decision).toBeNull();
-    expect(profile.professional?.yearsExperience).toBe(12);
+    // A LinkedIn link added at the start is shown to members without another step.
+    expect(profile.linkedinUrl).toBe("https://linkedin.com/in/nadia-karimi");
+    expect(profile.links).toEqual(["https://github.com/nadia-karimi"]);
     expect(profile.professional?.participation).toEqual(expect.arrayContaining(["directory", "networking", "mentoring"]));
     expect(profile.professional?.expertise.map((t) => t.label).sort()).toEqual(["Permitting", proposed].sort());
     expect(profile.settings.mentorship).toMatchObject({
@@ -296,8 +307,8 @@ test.describe("onboarding", () => {
       topics: ["internships-and-first-jobs"],
       audience: ["undergrad"],
     });
-    expect(profile.settings.contact).toMatchObject({ shareWithMembers: ["email"], phone: null });
-    expect(profile.settings.contact?.methods.sort()).toEqual(["email", "mest"]);
+    expect(profile.settings.contact).toMatchObject({ shareWithMembers: ["email", "linkedin"], phone: null });
+    expect(profile.settings.contact?.methods.sort()).toEqual(["email", "linkedin", "mest"]);
     expect(await draftKeys(page)).toEqual([]);
   });
 

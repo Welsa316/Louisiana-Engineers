@@ -155,8 +155,8 @@ describe("detail tables follow the parent profile", () => {
     await expect(
       asSystem(db.pool, (client) =>
         client.query(
-          `INSERT INTO professional_details (profile_id, title, organization, discipline_id, years_experience)
-           VALUES ($1, 'Engineer', 'Org', 'civil', 3)`,
+          `INSERT INTO professional_details (profile_id, title, organization, discipline_id)
+           VALUES ($1, 'Engineer', 'Org', 'civil')`,
           [noBio],
         ),
       ),
@@ -286,9 +286,9 @@ describe("directory view", () => {
     expect(JSON.stringify(rows)).not.toContain("linkedin.com");
   });
 
-  it("directory_view_derives_band_tags_capacity_and_search", async () => {
+  it("directory_view_derives_tags_capacity_and_search", async () => {
     const account = await newAccount(db.pool);
-    await onboard(db.pool, account, professionalPayload({ yearsExperience: 12 }));
+    await onboard(db.pool, account, professionalPayload());
     // Approved by an administrator, with the tags approved.
     await asSystem(db.pool, async (client) => {
       await client.query("UPDATE profiles SET approval_state = 'approved' WHERE id = $1", [account]);
@@ -302,7 +302,6 @@ describe("directory view", () => {
       organization: "Delta Drainage Partners",
       discipline_id: "coastal",
       discipline_label: "Coastal & environmental",
-      experience_band: "10-19",
       verified: false,
       participation: ["directory", "networking", "mentoring"],
       tags: ["Hydraulic modeling", "Levee design"],
@@ -311,14 +310,6 @@ describe("directory view", () => {
       has_capacity: true,
       location: "New Orleans, LA",
     });
-    for (const [years, band] of [[0, "0-2"], [2, "0-2"], [3, "3-9"], [19, "10-19"], [20, "20+"], [60, "20+"]] as const) {
-      await asSystem(db.pool, (client) =>
-        client.query("UPDATE professional_details SET years_experience = $2 WHERE profile_id = $1", [account, years]),
-      );
-      expect(
-        await scalarAs(db.pool, null, "SELECT experience_band AS value FROM directory_entries WHERE id = $1", [account]),
-      ).toBe(band);
-    }
     // Full-text search covers title, organization, bio and approved tags.
     for (const term of ["drainage", "hydraulic", "levees", "Noor"]) {
       const hits = await rowsAs(
@@ -479,7 +470,7 @@ describe("complete_onboarding", () => {
     expect((await verified()).rows[0]).toEqual({ verified: true, verified_method: "work_email", at: true });
 
     // Other edits keep it.
-    await runAs(db.pool, owner, "UPDATE professional_details SET years_experience = 9 WHERE profile_id = app_uid()");
+    await runAs(db.pool, owner, "UPDATE professional_details SET interests = '{Wetlands}' WHERE profile_id = app_uid()");
     expect((await verified()).rows[0].verified).toBe(true);
 
     await runAs(db.pool, owner, "UPDATE professional_details SET organization = 'New Firm LLC' WHERE profile_id = app_uid()");
