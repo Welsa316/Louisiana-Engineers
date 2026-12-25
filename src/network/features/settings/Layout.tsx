@@ -7,7 +7,8 @@
  */
 
 import { ArrowLeft } from "lucide-react";
-import { Outlet, useMatch } from "react-router";
+import { Navigate, Outlet, useLocation, useMatch } from "react-router";
+import { isAdminOnly } from "../../lib/admin-only";
 import { useSession } from "../../lib/session";
 import { SettingsNav, type SettingsSection } from "../../ui/settings-controls";
 import { PageHead, UiLink } from "../../ui/ui";
@@ -37,19 +38,34 @@ export function settingsSections(kind: "student" | "professional" | null | undef
   ];
 }
 
+/** An administrator with no member profile has only what belongs to the account itself. */
+const ADMIN_ONLY_SECTIONS: SettingsSection[] = [
+  { to: "/settings/account", label: "Account", note: "Your password and sign-in address" },
+  { to: "/settings/notifications", label: "Notifications", note: "Which emails we send you" },
+];
+
 export function SettingsLayout() {
   const { user } = useSession();
   const index = useMatch({ path: "/settings", end: true }) !== null;
+  const { pathname } = useLocation();
+  const adminOnly = user !== null && user !== undefined && isAdminOnly(user);
+  const sections = adminOnly ? ADMIN_ONLY_SECTIONS : settingsSections(user?.kind);
+  // The member sections edit a profile this account does not have.
+  if (adminOnly && !index && !sections.some((s) => pathname === s.to)) return <Navigate to="/settings" replace />;
   return (
     <div className="pn-settings" data-index={index || undefined}>
       <div className="pn-settings-index-head">
         <PageHead
           kicker="Settings"
-          title="Profile and settings"
-          lead="Your profile, who sees it, how people reach you and what we email you."
+          title={adminOnly ? "Settings" : "Profile and settings"}
+          lead={
+            adminOnly
+              ? "How you sign in and what we email you."
+              : "Your profile, who sees it, how people reach you and what we email you."
+          }
         />
       </div>
-      <SettingsNav sections={settingsSections(user?.kind)} />
+      <SettingsNav sections={sections} />
       <div className="pn-settings-body">
         <UiLink to="/settings" className="pn-settings-back link link-quiet t-small">
           <ArrowLeft size={14} aria-hidden="true" />

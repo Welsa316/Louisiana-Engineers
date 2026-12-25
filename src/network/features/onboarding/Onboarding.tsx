@@ -14,7 +14,8 @@
  * Students land on Home. Professionals land on `/me?submitted=1`, where Home
  * shows the "waiting for review" notice. A professional whose submission
  * was declined comes back here to submit again, starting from what they
- * sent; anyone else who has finished is sent to Home.
+ * sent; anyone else who has finished is sent to Home, and an administrator
+ * with no member profile to the admin area.
  */
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -25,6 +26,7 @@ import { ArrowLeft, ArrowRight, ArrowUpRight } from "lucide-react";
 import type { SessionUser } from "@shared/types/auth";
 import type { OwnProfile } from "@shared/types/me";
 import { SessionPending } from "../../app/guards";
+import { isAdminOnly } from "../../lib/admin-only";
 import { api, isApiError } from "../../lib/api";
 import { useMeta } from "../../lib/meta";
 import {
@@ -106,6 +108,7 @@ export function Onboarding() {
   );
 
   if (status === "loading" || !user) return <SessionPending />;
+  if (isAdminOnly(user)) return <Navigate to="/admin" replace />;
   const resubmitting = user.kind === "professional" && user.approvalState === "declined";
   if (user.kind !== null && !resubmitting && !finishing.current) return <Navigate to="/me" replace />;
   return resubmitting ? (

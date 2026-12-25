@@ -1,10 +1,12 @@
 import { useEffect, useRef, useState } from "react";
 import { ArrowUpRight, Menu, X } from "lucide-react";
+import type { SessionUser } from "@shared/types/auth";
 import { Wordmark } from "./Logo";
 import { hrefFrom, isSectionLink, navigation } from "../content/site";
+import { isAdminOnly } from "../network/lib/admin-only";
 
 /** The network account as `/api/auth/me` reports it; `undefined` while it loads. */
-type NetworkAccount = { kind: string | null; hasDeletionScheduled: boolean } | null;
+type NetworkAccount = Pick<SessionUser, "kind" | "isAdmin" | "hasDeletionScheduled"> | null;
 
 /**
  * Whether someone is signed in to the MEST Network, so the main site offers
@@ -25,9 +27,10 @@ function useNetworkAccount(): NetworkAccount | undefined {
   return account;
 }
 
-/** Where a signed-in member's account link leads, and what it says. */
+/** Where a signed-in person's account link leads, and what it says. */
 function accountLink(account: NonNullable<NetworkAccount>): { href: string; label: string } {
   if (account.hasDeletionScheduled) return { href: "/network/scheduled-for-deletion", label: "Your account" };
+  if (isAdminOnly(account)) return { href: "/network/admin", label: "Administration" };
   if (account.kind === null) return { href: "/network/onboarding", label: "Finish signing up" };
   return { href: "/network/me", label: "My dashboard" };
 }

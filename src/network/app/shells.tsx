@@ -13,7 +13,8 @@ import { Link, NavLink, Outlet, useLocation } from "react-router";
 import { ArrowUpRight, Menu as MenuIcon, UserRound } from "lucide-react";
 import type { SessionUser } from "@shared/types/auth";
 import { LogoLetters, LogoMark } from "../../components/Logo";
-import { accountPath, isSignedOutState, SignOutAction } from "../features/auth/shared";
+import { accountLabel, accountPath, isSignedOutState, SignOutAction } from "../features/auth/shared";
+import { isAdminOnly } from "../lib/admin-only";
 import { useMeta } from "../lib/meta";
 import { useSession } from "../lib/session";
 import { Empty, Notice, Sheet } from "../ui/ui";
@@ -109,7 +110,7 @@ export function PublicShell({ children, headerSlot }: { children: ReactNode; hea
               <>
                 {onAccountPage ? null : (
                   <Link to={accountPath(user)} className="btn btn-outline pn-header-account">
-                    {user.kind === null ? "Finish signing up" : "My dashboard"}
+                    {accountLabel(user)}
                     <ArrowUpRight size={15} aria-hidden="true" />
                   </Link>
                 )}
@@ -145,7 +146,7 @@ export function PublicShell({ children, headerSlot }: { children: ReactNode; hea
           {/* On phones the header has room for the logo and the menu only, so the account link lives here. */}
           {user && !onAccountPage ? (
             <Link to={accountPath(user)} className="pn-menu-link" onClick={closeMenu}>
-              {user.kind === null ? "Finish signing up" : "My dashboard"}
+              {accountLabel(user)}
             </Link>
           ) : null}
           {menuNav.map((item) => (
@@ -202,10 +203,12 @@ export function PublicShell({ children, headerSlot }: { children: ReactNode; hea
 function kindLabel(user: SessionUser): string {
   if (user.kind === "student") return "Student";
   if (user.kind === "professional") return "Professional";
-  return "Member";
+  return isAdminOnly(user) ? "Administrator" : "Member";
 }
 
 function statusLine(user: SessionUser): string {
+  // An administrator with no profile is already named "Administrator".
+  if (isAdminOnly(user)) return "Signed in";
   if (user.isAdmin) return "Administrator";
   if (user.kind !== "professional") return "Signed in";
   if (user.approvalState === "pending") return "Waiting for review";

@@ -44,7 +44,7 @@ type TemplateName = (typeof TEMPLATES)[number];
  * The account emails with no in-app notification: queued straight through
  * `enqueue_email` by the auth module, carrying only the set-password link.
  */
-const AUTH_TEMPLATES = ["verify-email", "password-reset"] as const;
+const AUTH_TEMPLATES = ["verify-email", "password-reset", "email-change-confirm"] as const;
 const SET_PASSWORD_LINK = `${APP_ORIGIN}/network/set-password#token=${"T".repeat(43)}`;
 
 let db: TestDb;

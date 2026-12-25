@@ -18,11 +18,11 @@ import {
   LayoutGrid,
   Settings,
   ShieldCheck,
-  UserPlus,
   Users,
   type LucideIcon,
 } from "lucide-react";
 import type { SessionUser } from "@shared/types/auth";
+import { isAdminOnly } from "../lib/admin-only";
 
 export type NavItemId =
   | "home"
@@ -34,8 +34,7 @@ export type NavItemId =
   | "saved"
   | "notifications"
   | "settings"
-  | "admin"
-  | "join";
+  | "admin";
 
 export interface NavItem {
   id: NavItemId;
@@ -78,7 +77,6 @@ const ITEMS: Record<NavItemId, NavItem> = {
   notifications: { id: "notifications", to: "/notifications", label: "Notifications", tabLabel: "Alerts", icon: Bell },
   settings: { id: "settings", to: "/settings", label: "Profile and settings", tabLabel: "Settings", icon: Settings },
   admin: { id: "admin", to: "/admin", label: "Administration", tabLabel: "Admin", icon: ShieldCheck },
-  join: { id: "join", to: "/onboarding", label: "Join the network", tabLabel: "Join", icon: UserPlus },
 };
 
 /** A professional whose mentorship is on, even while paused, has a mentor inbox. */
@@ -87,15 +85,16 @@ export function isMentor(user: NavUser): boolean {
 }
 
 export function navFor(user: NavUser): Nav {
-  // An administrator who has not filled in a profile (ADMIN_EMAILS) has only
-  // the admin area, and a way to join the network as a member later.
-  if (user.kind === null && user.isAdmin) {
+  // An administrator with no member profile is not a mentor or a mentee:
+  // the admin area, and the account pages everyone has.
+  if (isAdminOnly(user)) {
+    const settings: NavItem = { ...ITEMS.settings, label: "Settings" };
     return {
       groups: [
         { label: "Administration", items: [ITEMS.admin] },
-        { label: "Account", items: [ITEMS.join] },
+        { label: "Account", items: [ITEMS.notifications, settings] },
       ],
-      tabs: [ITEMS.admin, ITEMS.join],
+      tabs: [ITEMS.admin, ITEMS.notifications, settings],
       menu: [],
     };
   }

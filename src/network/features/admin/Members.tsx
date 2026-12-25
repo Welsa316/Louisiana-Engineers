@@ -26,7 +26,7 @@ type Tone = Parameters<typeof Status>[0]["tone"];
 /** The profile's standing in one label (03 section 11.2). */
 export function memberStatus(m: AdminMember): { tone: Tone; label: string } {
   if (m.adminHidden) return { tone: "off", label: "Hidden by admin" };
-  if (m.kind === null) return { tone: "pending", label: "Not onboarded" };
+  if (m.kind === null) return m.isAdmin ? { tone: "off", label: "No member profile" } : { tone: "pending", label: "Not onboarded" };
   if (m.kind === "student") return { tone: "active", label: "Member" };
   if (m.approvalState === "pending") return { tone: "pending", label: "Pending review" };
   if (m.approvalState === "declined") return { tone: "declined", label: "Needs changes" };

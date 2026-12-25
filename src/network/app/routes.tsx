@@ -9,6 +9,7 @@
  *   publicPages      anyone, public shell
  *   onboardingPages  signed in, onboarding not required, public shell
  *   memberPages      signed-in member who finished onboarding, app shell
+ *   accountPages     the same, and administrators with no member profile
  *   adminPages       administrators, app shell
  */
 
@@ -60,15 +61,16 @@ const publicPages: RouteObject[] = [...publicRoutes, ...authRoutes];
 /* Task 14's onboarding wizard. */
 const onboardingPages: RouteObject[] = onboardingRoutes;
 
-/* Home, discovery, requests, mentoring, settings and notifications. */
+/* Home, discovery, requests and mentoring. */
 const memberPages: RouteObject[] = [
   ...meRoutes,
   ...discoverRoutes,
   ...menteeRoutes,
   ...mentorRoutes,
-  ...settingsRoutes,
-  ...notificationRoutes,
 ];
+
+/* What every account has, an administrator's included: sign-in details, email choices and notifications. */
+const accountPages: RouteObject[] = [...settingsRoutes, ...notificationRoutes];
 
 /* Task 17 (features/admin) replaces this. */
 const adminPages: RouteObject[] = adminRoutes;
@@ -100,8 +102,18 @@ export const routes: RouteObject[] = [
     ),
     children: memberPages,
   },
+  {
+    element: (
+      <RequireMember>
+        <RequireOnboarded adminOnly>
+          <MemberLayout />
+        </RequireOnboarded>
+      </RequireMember>
+    ),
+    children: accountPages,
+  },
   // The admin area does not wait for a profile: an administrator named in
-  // ADMIN_EMAILS can work here before (or without) joining as a member.
+  // ADMIN_EMAILS works here without ever joining as a member.
   {
     element: (
       <RequireMember>

@@ -545,3 +545,58 @@ describe("preview", () => {
     expect((await call(cookie, "GET", "/preview?as=admin")).status).toBe(400);
   });
 });
+
+describe("an administrator with no member profile", () => {
+  const preferences = {
+    requests: true,
+    responses: true,
+    reminders: true,
+    profile: true,
+    reports: true,
+    adminDigest: true,
+    memberDigest: false,
+    productUpdates: false,
+  };
+
+  async function adminOnly(): Promise<{ id: string; cookie: string }> {
+    const id = await newAccount(db.pool);
+    await asSystem(db.pool, (client) => client.query("INSERT INTO admin_roles (profile_id) VALUES ($1)", [id]));
+    return { id, cookie: await cookieFor(id) };
+  }
+
+  it("reads the email preferences the sender applies, and saves a change", async () => {
+    const { cookie } = await adminOnly();
+    const before = await call(cookie, "GET", "/settings");
+    expect(before.status).toBe(200);
+    expect(before.body.notifications).toEqual(preferences);
+
+    const saved = await call(cookie, "PATCH", "/settings", { notifications: { adminDigest: false } });
+    expect(saved.status).toBe(200);
+    // The rest keep the defaults of the row the save created.
+    expect(saved.body.notifications).toEqual({ ...preferences, adminDigest: false });
+    expect((await call(cookie, "GET", "/settings")).body.notifications.adminDigest).toBe(false);
+
+    const again = await call(cookie, "PATCH", "/settings", { notifications: { adminDigest: true } });
+    expect(again.body.notifications).toEqual(preferences);
+  });
+
+  it("still cannot save member settings, and nobody else gets preferences before onboarding", async () => {
+    const { cookie } = await adminOnly();
+    const refused = await call(cookie, "PATCH", "/settings", { visibility: "public", notifications: { adminDigest: false } });
+    expect(refused).toMatchObject({ status: 409, body: { code: "not_onboarded" } });
+    expect((await call(cookie, "GET", "/settings")).body.notifications.adminDigest).toBe(true);
+
+    const newcomer = await newAccount(db.pool);
+    const newcomerCookie = await cookieFor(newcomer);
+    expect((await call(newcomerCookie, "GET", "/settings")).body.notifications).toBeNull();
+    expect(await call(newcomerCookie, "PATCH", "/settings", { notifications: { reports: false } })).toMatchObject({
+      status: 409,
+      body: { code: "not_onboarded" },
+    });
+    // The database refuses the row too, for themselves and for someone else.
+    const insert = "INSERT INTO notification_preferences (profile_id) VALUES ($1)";
+    await expect(runAs(db.pool, newcomer, insert, [newcomer])).rejects.toThrow(/row-level security|permission denied/);
+    const { id } = await adminOnly();
+    await expect(runAs(db.pool, id, insert, [newcomer])).rejects.toThrow(/row-level security|permission denied/);
+  });
+});

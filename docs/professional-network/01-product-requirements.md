@@ -58,7 +58,7 @@ The prototype's `Role` type is `visitor | mentee | mentor | admin`. In the real 
 | Mentor | A professional whose mentorship status is `active` (or `paused`, in which case they keep the role but take no new requests) | Turn mentorship on in settings and complete the mentorship section (topics, audience, format, mode, availability, duration, maximum active mentees) |
 | Administrator | A board-authorized volunteer | Granted in the `admin_roles` table by an existing administrator; the first administrator is created during setup |
 
-A professional can also act as a mentee. A student cannot be a mentor. An administrator is also an ordinary member with their own profile; administrative rights are a separate grant, not a profile kind.
+A professional can also act as a mentee. A student cannot be a mentor. Administrative rights are a separate grant, not a profile kind. An administrator account with no member profile (made with `ADMIN_EMAILS`) is an administrator only, never a mentor or mentee, and is not sent to onboarding. A member who is granted the role keeps their profile and gains Administration.
 
 ### 4.2 Permissions matrix
 
