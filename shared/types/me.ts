@@ -29,7 +29,7 @@ export interface OwnSettings {
   mentorship: (OwnMentorshipSettings & { topics: string[] }) | null;
   /** null for students and before onboarding */
   contact: ContactPreferences | null;
-  /** null before onboarding */
+  /** null before onboarding, except for an administrator */
   notifications: NotificationPreferences | null;
 }
 

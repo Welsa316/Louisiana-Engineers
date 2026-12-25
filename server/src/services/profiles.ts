@@ -123,6 +123,22 @@ interface MentorshipRow {
   topics: string[];
 }
 
+/** The defaults of a new `notification_preferences` row, which is also what `create_notification` applies without one. */
+const DEFAULT_NOTIFICATIONS: NotificationPreferences = {
+  requests: true,
+  responses: true,
+  reminders: true,
+  profile: true,
+  reports: true,
+  adminDigest: true,
+  memberDigest: false,
+  productUpdates: false,
+};
+
+async function isAdmin(db: Db): Promise<boolean> {
+  return (await db.one<{ ok: boolean }>("SELECT is_admin() AS ok")).ok;
+}
+
 async function readSettings(db: Db, visibility: Visibility): Promise<OwnSettings> {
   const mentorship = await db.maybeOne<MentorshipRow>(
     `SELECT s.status, s.previous_status, s.paused_until::text AS paused_until, s.audience::text[] AS audience,
@@ -175,7 +191,8 @@ async function readSettings(db: Db, visibility: Visibility): Promise<OwnSettings
       phone: contact.phone,
       bookingUrl: contact.booking_url,
     },
-    notifications,
+    // An administrator who never joined as a member has no row until their first change.
+    notifications: notifications ?? ((await isAdmin(db)) ? DEFAULT_NOTIFICATIONS : null),
   };
 }
 
@@ -448,18 +465,25 @@ async function patchStudent(db: Db, profileId: string, patch: ProfilePatch): Pro
  * status change goes through `set_mentorship_status` after the offer fields
  * are written, so turning mentoring on and choosing its topics can be one
  * request. Lowering `maxActive` keeps existing relationships; it only stops
- * new accepts.
+ * new accepts. An administrator with no member profile has only the
+ * notification preferences.
  */
 export async function patchSettings(db: Db, patch: SettingsPatch): Promise<OwnSettings> {
   const profile = await ownProfileRow(db);
-  if (profile.kind === null) throw conflict("not_onboarded", "complete onboarding first");
+  if (profile.kind === null) {
+    const memberSettings = patch.visibility !== undefined || patch.contact || patch.mentorship;
+    if (memberSettings || !patch.notifications || !(await isAdmin(db))) {
+      throw conflict("not_onboarded", "complete onboarding first");
+    }
+    await db.query("INSERT INTO notification_preferences (profile_id) VALUES (app_uid()) ON CONFLICT (profile_id) DO NOTHING");
+  }
 
   if (patch.visibility !== undefined && patch.visibility !== profile.visibility) {
     if (profile.kind !== "professional") throw conflict("not_professional", "students are never listed");
     const updated = await updateColumns(db, "profiles", "id = app_uid()", { visibility: col(patch.visibility, "visibility") });
     if (updated === 0) throw new AppError(403, "not_member", "profile update refused");
   }
-  if (patch.contact) await patchContact(db, profile.kind, patch.contact);
+  if (patch.contact && profile.kind !== null) await patchContact(db, profile.kind, patch.contact);
   if (patch.mentorship) await patchMentorship(db, patch.mentorship);
   if (patch.notifications) await patchNotifications(db, patch.notifications);
 

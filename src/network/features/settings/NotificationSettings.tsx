@@ -8,6 +8,7 @@
 
 import { useState } from "react";
 import type { NotificationPreferences } from "@shared/types/profiles";
+import { isAdminOnly } from "../../lib/admin-only";
 import { useMeta } from "../../lib/meta";
 import { useSession } from "../../lib/session";
 import { Card, Notice, PageHead, SwitchRow, Toast } from "../../ui/ui";
@@ -20,7 +21,7 @@ interface Row {
   title: string;
   note: string;
   /** Who can receive it. */
-  for: "everyone" | "professional" | "admin";
+  for: "everyone" | "member" | "professional" | "admin";
 }
 
 const ROWS: Row[] = [
@@ -40,7 +41,7 @@ const ROWS: Row[] = [
     key: "responses",
     title: "Answers to your requests",
     note: "When a request you sent is accepted or declined, closes with no reply, or a relationship is marked completed.",
-    for: "everyone",
+    for: "member",
   },
   {
     key: "profile",
@@ -52,7 +53,7 @@ const ROWS: Row[] = [
     key: "reports",
     title: "Reports you filed",
     note: "When an administrator closes a report you sent. The email gives the status only.",
-    for: "everyone",
+    for: "member",
   },
   {
     key: "adminDigest",
@@ -64,7 +65,7 @@ const ROWS: Row[] = [
     key: "memberDigest",
     title: "Weekly digest",
     note: "Off unless you turn it on. Professionals newly listed in your discipline, or mentors who start taking requests for the topics you chose: names and titles only, at most once a week, and only when something is new.",
-    for: "everyone",
+    for: "member",
   },
   {
     key: "productUpdates",
@@ -86,8 +87,13 @@ export function NotificationSettings() {
   const prefs = settings.data?.notifications ?? null;
 
   const professional = profile.data?.kind === "professional";
+  const member = !(user && isAdminOnly(user));
   const rows = ROWS.filter(
-    (r) => r.for === "everyone" || (r.for === "professional" && professional) || (r.for === "admin" && user?.isAdmin),
+    (r) =>
+      r.for === "everyone" ||
+      (r.for === "member" && member) ||
+      (r.for === "professional" && professional) ||
+      (r.for === "admin" && user?.isAdmin),
   );
 
   const change = (row: Row, value: boolean) => {

@@ -6,6 +6,7 @@
 
 import type { ReactNode } from "react";
 import { Navigate, useLocation } from "react-router";
+import { isAdminOnly } from "../lib/admin-only";
 import { justSignedOut, useSession } from "../lib/session";
 import { NotFoundPage } from "./shells";
 
@@ -35,10 +36,15 @@ export function RequireMember({ children }: { children: ReactNode }) {
   return <>{children}</>;
 }
 
-/** Onboarding finished (`kind` chosen); otherwise back to onboarding. Use inside `RequireMember`. */
-export function RequireOnboarded({ children }: { children: ReactNode }) {
+/**
+ * Onboarding finished (`kind` chosen); otherwise back to onboarding. An
+ * administrator with no profile has nothing to finish: they go to the admin
+ * area, or stay where `adminOnly` lets them in. Use inside `RequireMember`.
+ */
+export function RequireOnboarded({ children, adminOnly = false }: { children: ReactNode; adminOnly?: boolean }) {
   const { user, status } = useSession();
   if (status === "loading") return <SessionPending />;
+  if (user && isAdminOnly(user)) return adminOnly ? <>{children}</> : <Navigate to="/admin" replace />;
   if (user && user.kind === null) return <Navigate to="/onboarding" replace />;
   return <>{children}</>;
 }

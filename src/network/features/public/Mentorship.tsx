@@ -7,6 +7,7 @@
 
 import { ArrowUpRight } from "lucide-react";
 import { Link } from "react-router";
+import { isAdminOnly } from "../../lib/admin-only";
 import { useMeta } from "../../lib/meta";
 import { useSession } from "../../lib/session";
 
@@ -93,23 +94,26 @@ export function Mentorship() {
         </div>
       </section>
 
-      <section className="shell section" aria-label="Get started">
-        <div className="flex flex-wrap items-center justify-between gap-6">
-          <p className="t-display-sm max-w-[22ch]">Ready to ask, or to offer?</p>
-          <div className="flex flex-wrap gap-4">
-            <Link to={user ? "/me/discover" : "/join?as=student"} className="btn btn-solid">
-              Find a mentor
-              <ArrowUpRight size={16} aria-hidden="true" />
-            </Link>
-            <Link
-              to={professional ? "/settings" : user ? "/guidelines" : "/join?as=professional"}
-              className="btn btn-outline"
-            >
-              {professional ? "Mentorship settings" : user ? "Community guidelines" : "Become a mentor"}
-            </Link>
+      {/* Not for an administrator with no member profile: they neither ask nor offer. */}
+      {user && isAdminOnly(user) ? null : (
+        <section className="shell section" aria-label="Get started">
+          <div className="flex flex-wrap items-center justify-between gap-6">
+            <p className="t-display-sm max-w-[22ch]">Ready to ask, or to offer?</p>
+            <div className="flex flex-wrap gap-4">
+              <Link to={user ? "/me/discover" : "/join?as=student"} className="btn btn-solid">
+                Find a mentor
+                <ArrowUpRight size={16} aria-hidden="true" />
+              </Link>
+              <Link
+                to={professional ? "/settings" : user ? "/guidelines" : "/join?as=professional"}
+                className="btn btn-outline"
+              >
+                {professional ? "Mentorship settings" : user ? "Community guidelines" : "Become a mentor"}
+              </Link>
+            </div>
           </div>
-        </div>
-      </section>
+        </section>
+      )}
     </>
   );
 }

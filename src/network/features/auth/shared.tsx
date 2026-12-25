@@ -8,13 +8,21 @@ import { useState, type MouseEvent, type ReactNode } from "react";
 import { Link, useNavigate } from "react-router";
 import { ArrowUpRight, LogOut, ShieldCheck } from "lucide-react";
 import type { SessionUser } from "@shared/types/auth";
+import { isAdminOnly } from "../../lib/admin-only";
 import { usePublicConfig, useSignOut } from "../../lib/session";
 import { Notice, Star } from "../../ui/ui";
 
 /** Where "my account" leads for a signed-in person. */
 export function accountPath(user: SessionUser): string {
   if (user.hasDeletionScheduled) return "/scheduled-for-deletion";
+  if (isAdminOnly(user)) return "/admin";
   return user.kind === null ? "/onboarding" : "/me";
+}
+
+/** What the header and menu call the link to `accountPath`. */
+export function accountLabel(user: SessionUser): string {
+  if (isAdminOnly(user)) return "Administration";
+  return user.kind === null ? "Finish signing up" : "My dashboard";
 }
 
 /** The panel beside the sign-in and check-email forms. */
@@ -141,9 +149,11 @@ export function SignOutAction({
 export function SignedInPanel({ user }: { user: SessionUser }) {
   const label = user.hasDeletionScheduled
     ? "See your account"
-    : user.kind === null
-      ? "Finish signing up"
-      : "Go to my dashboard";
+    : isAdminOnly(user)
+      ? "Go to administration"
+      : user.kind === null
+        ? "Finish signing up"
+        : "Go to my dashboard";
 
   return (
     <div className="mt-6 grid gap-4">

@@ -17,14 +17,17 @@ import { confirmsDeletion, DELETION_FALLBACK_WORD } from "@shared/schemas/accoun
 import { limits } from "@shared/limits";
 import { EMAIL_INVALID, EmailField, fieldIssue, networkOrServerText, PasswordField } from "../auth/forms";
 import { SignOutAction } from "../auth/shared";
+import { isAdminOnly } from "../../lib/admin-only";
 import { api, isApiError } from "../../lib/api";
 import { useMeta } from "../../lib/meta";
+import { useSession } from "../../lib/session";
 import { Card, Input, Notice, PageHead } from "../../ui/ui";
 import { settingsErrorText, useOwnProfile } from "./api";
 import { deletionErrorText, useRequestDeletion } from "./deletion-api";
 
 export function AccountSettings() {
   useMeta({ title: "Account settings" });
+  const { user } = useSession();
   const profile = useOwnProfile();
 
   return (
@@ -58,12 +61,14 @@ export function AccountSettings() {
                 <li>Reports you filed, without your name, so moderation decisions keep their record.</li>
               </ul>
             </Card>
-            <Card title="Need a break instead?">
-              <p className="t-small text-fg-2">
-                You can hide your profile or pause mentorship under Privacy and contact or Mentorship. Nothing is deleted
-                and you can come back at any time.
-              </p>
-            </Card>
+            {user && isAdminOnly(user) ? null : (
+              <Card title="Need a break instead?">
+                <p className="t-small text-fg-2">
+                  You can hide your profile or pause mentorship under Privacy and contact or Mentorship. Nothing is
+                  deleted and you can come back at any time.
+                </p>
+              </Card>
+            )}
           </aside>
         </div>
       )}

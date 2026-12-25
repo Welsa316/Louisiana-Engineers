@@ -10,6 +10,7 @@
 import type { ReactNode } from "react";
 import { Link, useLocation } from "react-router";
 import { ArrowUpRight, Bookmark, BookmarkCheck, PencilLine } from "lucide-react";
+import { isAdminOnly } from "../../lib/admin-only";
 import type { SessionUser } from "@shared/types/auth";
 import type { ProfileView } from "@shared/types/directory";
 import { useSaveProfile } from "./directory-api";
@@ -93,6 +94,9 @@ export function ProfileActions({
       </div>
     );
   }
+
+  // An administrator with no member profile sends no requests.
+  if (viewer && isAdminOnly(viewer)) return null;
 
   // Signed in but not onboarded: the same offers, pointing at onboarding.
   if (viewer && viewer.kind === null) {

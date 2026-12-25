@@ -12,6 +12,7 @@ import { useEffect, useId, useState } from "react";
 import { Link, useLocation } from "react-router";
 import { Check, Copy } from "lucide-react";
 import type { ContactValue } from "@shared/types/profiles";
+import { isAdminOnly } from "../../lib/admin-only";
 import { isApiError } from "../../lib/api";
 import { useSession } from "../../lib/session";
 import { useProfileContact } from "./directory-api";
@@ -90,6 +91,15 @@ function FinishJoiningPrompt({ firstName }: { firstName: string }) {
         Finish joining
       </Link>
     </div>
+  );
+}
+
+/** An administrator with no member profile reads the directory as an administrator, not as a member. */
+function MembersOnlyNote({ firstName }: { firstName: string }) {
+  return (
+    <p className="t-body text-fg-2 measure-wide">
+      Contact details are shown only to members, and only the ones {firstName} chose to share.
+    </p>
   );
 }
 
@@ -174,6 +184,8 @@ export function ContactPanel({ profileId, firstName, isOwner }: { profileId: str
     body = null;
   } else if (!user || isApiError(contact.error, "unauthenticated")) {
     body = <SignInPrompt firstName={firstName} />;
+  } else if (isAdminOnly(user)) {
+    body = <MembersOnlyNote firstName={firstName} />;
   } else if (!member || isApiError(contact.error, "not_member")) {
     body = <FinishJoiningPrompt firstName={firstName} />;
   } else if (contact.isPending) {
